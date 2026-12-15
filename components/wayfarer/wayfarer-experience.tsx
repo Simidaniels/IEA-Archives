@@ -87,7 +87,9 @@ export function WayfarerExperience() {
         </Link>
         <div className="pointer-events-auto flex items-center gap-2">
           {explorer.hydrated && explorer.state.registered ? (
-            <button type="button" onClick={() => setArchiveOpen(true)} className="inline-flex items-center gap-2 border border-line bg-void/70 px-3.5 py-2.5 font-display text-[0.55rem] tracking-[0.2em] text-muted uppercase backdrop-blur-md transition-colors hover:border-cyan hover:text-cyan">Discovery archive</button>
+            <button type="button" onClick={() => setArchiveOpen(true)} className="inline-flex items-center gap-2 border border-line bg-void/70 px-3 py-2.5 font-display text-[0.5rem] tracking-[0.16em] text-muted uppercase backdrop-blur-md transition-colors hover:border-cyan hover:text-cyan">
+              <span className="hidden sm:inline">Discovery archive</span><span className="sm:hidden">Archive</span>
+            </button>
           ) : null}
           <span className="hidden border border-line bg-void/70 px-3.5 py-2.5 font-display text-[0.52rem] tracking-[0.2em] text-dim uppercase backdrop-blur-md sm:inline-flex">THE WAYFARER — FIRST CONTACT</span>
         </div>

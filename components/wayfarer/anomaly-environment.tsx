@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 
@@ -45,7 +45,8 @@ export function sampleAnomalyHeight(x: number, z: number): number {
 
 type Obstacle = { x: number; z: number; r: number };
 const OBSTACLES: Obstacle[] = [
-  { x: 0, z: -28, r: 4.2 }, // central structure base
+  { x: 0, z: -28, r: 6.5 }, // dimensional beacon base
+  { x: 0, z: -19, r: 1.8 }, // dimensional access terminal
   { x: 6, z: -22, r: 1.2 }, // alien area (soft)
   { x: -10, z: -10, r: 2.2 },
   { x: 14, z: -6, r: 2.0 },
@@ -186,68 +187,362 @@ export function RockFormations() {
   );
 }
 
-export function UnidentifiedStructure({ glitchIntensity = 0 }: { glitchIntensity?: number }) {
-  const ring = useRef<THREE.Mesh>(null);
-  const core = useRef<THREE.Mesh>(null);
+export type BeaconState = "normal" | "granted" | "denied";
+
+export function DimensionalBeacon({ glitchIntensity = 0, beaconState = "normal" }: { glitchIntensity?: number; beaconState?: BeaconState }) {
+  const ring1 = useRef<THREE.Mesh>(null);
+  const ring2 = useRef<THREE.Mesh>(null);
+  const ring3 = useRef<THREE.Mesh>(null);
+  const beamMat = useRef<THREE.MeshBasicMaterial>(null);
+  const beamGlowMat = useRef<THREE.MeshBasicMaterial>(null);
+  const coreRef = useRef<THREE.Mesh>(null);
+  const beaconStateRef = useRef<BeaconState>("normal");
+  useEffect(() => { beaconStateRef.current = beaconState; }, [beaconState]);
+
   useFrame((state) => {
     const t = state.clock.elapsedTime;
-    if (ring.current) { ring.current.rotation.y = t * 0.15; ring.current.rotation.x = Math.sin(t * 0.2) * 0.08; }
-    if (core.current) {
-      const m = core.current.material as THREE.MeshStandardMaterial;
-      m.emissiveIntensity = 0.8 + Math.sin(t * 2.0) * 0.25 + glitchIntensity * 2.5;
+    const bs = beaconStateRef.current;
+    const ringSpeedMul = bs === "granted" ? 2.2 : bs === "denied" ? 0.35 : 1;
+    if (ring1.current) { ring1.current.rotation.y = t * 0.35 * ringSpeedMul; ring1.current.rotation.x = 0.12; }
+    if (ring2.current) { ring2.current.rotation.y = -t * 0.22 * ringSpeedMul; ring2.current.rotation.z = 0.08; }
+    if (ring3.current) { ring3.current.rotation.y = t * 0.5 * ringSpeedMul; }
+    const beamColor = bs === "granted" ? "#c8ffe0" : bs === "denied" ? "#ffd0d0" : "#c9f7ff";
+    const glowColor = bs === "granted" ? "#00ff85" : bs === "denied" ? "#ff0000" : "#008cff";
+    const coreEmissive = bs === "granted" ? "#22e879" : bs === "denied" ? "#ff303a" : "#16cfff";
+    const coreColor = bs === "granted" ? "#bff8ff" : bs === "denied" ? "#ffd0d0" : "#c9f7ff";
+    if (beamMat.current) {
+      beamMat.current.color.set(beamColor);
+      const base = bs === "granted" ? 0.85 : bs === "denied" ? 0.4 : 0.6;
+      beamMat.current.opacity = base + Math.sin(t * (bs === "denied" ? 6 : 3.2)) * (bs === "denied" ? 0.25 : 0.15) + glitchIntensity * 0.1;
+    }
+    if (beamGlowMat.current) {
+      beamGlowMat.current.color.set(glowColor);
+      const baseG = bs === "granted" ? 0.45 : bs === "denied" ? 0.15 : 0.25;
+      beamGlowMat.current.opacity = baseG + Math.sin(t * (bs === "denied" ? 5 : 2.4)) * 0.08;
+    }
+    if (coreRef.current) {
+      const m = coreRef.current.material as THREE.MeshStandardMaterial;
+      if (m) {
+        m.color.set(coreColor);
+        m.emissive.set(coreEmissive);
+        m.emissiveIntensity = (bs === "granted" ? 2.5 : bs === "denied" ? 1.8 : 1.4) + Math.sin(t * 2.8) * 0.4 + glitchIntensity * 1.2;
+      }
     }
   });
   const baseY = sampleAnomalyHeight(STRUCTURE_POS.x, STRUCTURE_POS.z);
+  const platformLightColor = beaconState === "granted" ? "#22e879" : beaconState === "denied" ? "#ff303a" : "#16cfff";
   return (
     <group position={[STRUCTURE_POS.x, baseY, STRUCTURE_POS.z]}>
-      <pointLight position={[0, 5, 0]} color="#7ef6ff" intensity={6 + glitchIntensity * 12} distance={40} />
-      {/* base plinth */}
-      <mesh castShadow receiveShadow position={[0, 0.6, 0]}>
-        <cylinderGeometry args={[3.8, 4.6, 1.2, 8]} />
-        <meshStandardMaterial color="#2a313a" roughness={0.8} metalness={0.2} />
+      {/* Main point light */}
+      <pointLight position={[0, 8, 0]} color={platformLightColor} intensity={beaconState === "granted" ? 18 : beaconState === "denied" ? 10 : 10} distance={70} />
+      <pointLight position={[0, 20, 0]} color={beaconState === "granted" ? "#00ff85" : beaconState === "denied" ? "#ff0000" : "#008cff"} intensity={beaconState === "granted" ? 12 : beaconState === "denied" ? 4 : 6} distance={90} />
+
+      {/* Raised circular platform */}
+      <mesh castShadow receiveShadow position={[0, 0.5, 0]}>
+        <cylinderGeometry args={[5.5, 6.2, 1.0, 24]} />
+        <meshStandardMaterial color="#252d36" roughness={0.75} metalness={0.35} />
       </mesh>
-      {/* monolith */}
-      <mesh castShadow receiveShadow position={[0, 3.8, 0]}>
-        <boxGeometry args={[1.6, 5.8, 0.9]} />
-        <meshStandardMaterial color="#1f2732" roughness={0.35} metalness={0.55} emissive="#0a1a24" emissiveIntensity={0.4} />
+      <mesh receiveShadow position={[0, 1.05, 0]}>
+        <cylinderGeometry args={[4.8, 4.8, 0.15, 24]} />
+        <meshStandardMaterial color="#1a222c" roughness={0.6} metalness={0.5} />
       </mesh>
-      <mesh castShadow position={[0, 3.8, 0.48]}>
-        <boxGeometry args={[1.0, 4.6, 0.08]} />
-        <meshStandardMaterial color="#2a3a48" roughness={0.25} metalness={0.7} />
+      {/* Illuminated ring on platform */}
+      <mesh position={[0, 1.15, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[3.2, 3.6, 48]} />
+        <meshBasicMaterial color={beaconState === "granted" ? "#22e879" : beaconState === "denied" ? "#ff303a" : "#16cfff"} transparent opacity={0.8} side={THREE.DoubleSide} />
       </mesh>
-      {/* inner glyph seam */}
-      <mesh position={[0, 3.8, 0.53]}>
-        <boxGeometry args={[0.08, 4.0, 0.02]} />
-        <meshStandardMaterial color="#7ef6ff" emissive="#7ef6ff" emissiveIntensity={1.2 + glitchIntensity * 2} />
+      <mesh position={[0, 1.16, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[4.0, 4.15, 48]} />
+        <meshBasicMaterial color={beaconState === "granted" ? "#00ff85" : beaconState === "denied" ? "#8a101a" : "#075985"} transparent opacity={0.55} side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={[0, 5.2, 0.53]}>
-        <boxGeometry args={[0.7, 0.06, 0.02]} />
-        <meshStandardMaterial color="#7ef6ff" emissive="#7ef6ff" emissiveIntensity={1.2 + glitchIntensity * 2} />
+
+      {/* Central emitter base */}
+      <mesh castShadow receiveShadow position={[0, 1.8, 0]}>
+        <cylinderGeometry args={[1.4, 2.0, 1.4, 16]} />
+        <meshStandardMaterial color="#2a3540" roughness={0.5} metalness={0.55} />
       </mesh>
-      <mesh position={[0, 2.8, 0.53]}>
-        <boxGeometry args={[0.5, 0.06, 0.02]} />
-        <meshStandardMaterial color="#7ef6ff" emissive="#7ef6ff" emissiveIntensity={1.2 + glitchIntensity * 2} />
+      <mesh castShadow receiveShadow position={[0, 3.2, 0]}>
+        <cylinderGeometry args={[0.9, 1.2, 1.6, 12]} />
+        <meshStandardMaterial color="#1f2a34" roughness={0.4} metalness={0.6} emissive={beaconState === "granted" ? "#0a4428" : beaconState === "denied" ? "#440a10" : "#053040"} emissiveIntensity={0.6} />
       </mesh>
-      {/* floating ring */}
-      <mesh ref={ring} position={[0, 5.2, 0]}>
-        <torusGeometry args={[2.4, 0.07, 16, 80]} />
-        <meshStandardMaterial color="#9befff" emissive="#6be9ff" emissiveIntensity={1.1 + glitchIntensity * 2.2} roughness={0.15} metalness={0.7} />
+      {/* Core emitter */}
+      <mesh ref={coreRef} position={[0, 4.2, 0]}>
+        <octahedronGeometry args={[0.55, 0]} />
+        <meshStandardMaterial color="#c9f7ff" emissive="#16cfff" emissiveIntensity={1.4} roughness={0.1} metalness={0.4} />
       </mesh>
-      {/* core */}
-      <mesh ref={core} position={[0, 5.2, 0]}>
-        <octahedronGeometry args={[0.45, 0]} />
-        <meshStandardMaterial color="#bff8ff" emissive="#7ef6ff" emissiveIntensity={0.8} roughness={0.1} metalness={0.5} />
+
+      {/* Vertical beam (core) */}
+      <mesh position={[0, 22, 0]}>
+        <cylinderGeometry args={[0.35, 0.6, 40, 16, 1, true]} />
+        <meshBasicMaterial ref={beamMat} color="#c9f7ff" transparent opacity={0.6} side={THREE.DoubleSide} depthWrite={false} />
       </mesh>
-      {/* side pylons */}
-      {[-2.6, 2.6].map((x) => (
-        <mesh key={x} castShadow receiveShadow position={[x, 1.8, 1.2]} rotation={[0.08, 0, x > 0 ? -0.12 : 0.12]}>
-          <boxGeometry args={[0.45, 3.2, 0.45]} />
-          <meshStandardMaterial color="#2a333d" roughness={0.7} metalness={0.25} />
-        </mesh>
-      ))}
+      {/* Beam outer glow */}
+      <mesh position={[0, 22, 0]}>
+        <cylinderGeometry args={[1.2, 2.0, 40, 16, 1, true]} />
+        <meshBasicMaterial ref={beamGlowMat} color="#008cff" transparent opacity={0.25} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+
+      {/* Holographic rings */}
+      <mesh ref={ring1} position={[0, 6, 0]}>
+        <torusGeometry args={[3.5, 0.08, 12, 64]} />
+        <meshBasicMaterial color={beaconState === "granted" ? "#7effb2" : beaconState === "denied" ? "#ff6b6b" : "#16cfff"} transparent opacity={0.85} />
+      </mesh>
+      <mesh ref={ring2} position={[0, 9, 0]}>
+        <torusGeometry args={[4.5, 0.06, 10, 64]} />
+        <meshBasicMaterial color={beaconState === "granted" ? "#22e879" : beaconState === "denied" ? "#ff303a" : "#008cff"} transparent opacity={0.6} />
+      </mesh>
+      <mesh ref={ring3} position={[0, 12, 0]}>
+        <torusGeometry args={[2.8, 0.05, 10, 48]} />
+        <meshBasicMaterial color={beaconState === "granted" ? "#c8ffe0" : beaconState === "denied" ? "#ffd0d0" : "#c9f7ff"} transparent opacity={0.5} />
+      </mesh>
+
+      {/* Small conduit details */}
+      {[0, 60, 120, 180, 240, 300].map((deg) => {
+        const rad = (deg * Math.PI) / 180;
+        const x = Math.cos(rad) * 4.2;
+        const z = Math.sin(rad) * 4.2;
+        return (
+          <mesh key={deg} position={[x, 0.8, z]} rotation={[0, -rad, 0]}>
+            <boxGeometry args={[0.15, 0.3, 0.8]} />
+            <meshStandardMaterial color="#3a4550" roughness={0.6} metalness={0.4} emissive={beaconState === "granted" ? "#0a4428" : beaconState === "denied" ? "#440a10" : "#053040"} emissiveIntensity={0.8} />
+          </mesh>
+        );
+      })}
     </group>
   );
 }
+
+export type TerminalScreenState = {
+  nearby: boolean;
+  isOpen: boolean;
+  status: 'idle' | 'verifying' | 'granted' | 'denied' | 'error';
+  playerName: string;
+  accessKey?: string | null;
+};
+
+export function DimensionalAccessTerminal({ screen }: { screen?: TerminalScreenState }) {
+  const baseY = sampleAnomalyHeight(STRUCTURE_POS.x, STRUCTURE_POS.z);
+  const pos: [number, number, number] = [STRUCTURE_POS.x, baseY, STRUCTURE_POS.z + 9];
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const textureRef = useRef<THREE.CanvasTexture | null>(null);
+  const matRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const animRef = useRef(0);
+
+  useEffect(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 420;
+    canvasRef.current = canvas;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    textureRef.current = tex;
+    if (matRef.current) {
+      matRef.current.map = tex;
+      matRef.current.needsUpdate = true;
+    }
+    return () => {
+      tex.dispose();
+      textureRef.current = null;
+      canvasRef.current = null;
+    };
+  }, []);
+
+  useFrame((state) => {
+    const canvas = canvasRef.current;
+    const tex = textureRef.current;
+    if (!canvas || !tex) return;
+    animRef.current = state.clock.elapsedTime;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    const t = animRef.current;
+    const st = screen;
+
+    // Colors by state
+    let primary = '#38E8FF';
+    let accent = '#00BFFF';
+    let dim = '#7896A8';
+    let bg = '#030B14';
+    let statusText = 'STANDBY';
+    if (st?.status === 'granted') { primary = '#22E879'; accent = '#C8FFE0'; }
+    else if (st?.status === 'denied' || st?.status === 'error') { primary = '#FF303A'; accent = '#FFD0D0'; }
+
+    // Background
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    // Grid lines subtle
+    ctx.strokeStyle = 'rgba(0,191,255,0.08)';
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx < w; gx += 32) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke(); }
+    for (let gy = 0; gy < h; gy += 32) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+
+    // Border
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.strokeStyle = 'rgba(56,232,255,0.25)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+
+    // Header
+    ctx.fillStyle = primary;
+    ctx.font = 'bold 22px monospace';
+    ctx.fillText('I.E.A. // DIMENSIONAL ACCESS', 28, 50);
+    ctx.fillStyle = dim;
+    ctx.font = '14px monospace';
+    ctx.fillText('TERMINAL NODE • ANOMALY SITE', 28, 72);
+
+    // Determine display mode
+    const nearby = !!st?.nearby;
+    const isOpen = !!st?.isOpen;
+    const status = st?.status || 'idle';
+    const name = (st?.playerName || 'EXPLORER').toUpperCase();
+    const key = st?.accessKey || '';
+
+    let y = 110;
+    ctx.font = '16px monospace';
+    ctx.fillStyle = accent;
+
+    if (status === 'granted') {
+      ctx.fillStyle = '#22E879';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText('IDENTITY CONFIRMED', 28, y); y += 34;
+      ctx.fillStyle = '#D8FAFF';
+      ctx.font = '15px monospace';
+      ctx.fillText(`EXPLORER: ${name}`, 28, y); y += 28;
+      ctx.fillStyle = '#22E879';
+      ctx.fillText('OMNIVERSE ACCESS AUTHORISED', 28, y); y += 28;
+      ctx.fillText('ACCESS KEY GENERATED', 28, y); y += 34;
+      ctx.fillStyle = '#C8FFE0';
+      ctx.font = 'bold 14px monospace';
+      if (key) ctx.fillText(key, 28, y); y += 24;
+      ctx.font = '14px monospace';
+      ctx.fillStyle = '#22E879';
+      ctx.fillText('STATUS: ACTIVE', 28, y); y += 28;
+      ctx.fillStyle = accent;
+      ctx.fillText('GATEWAY ACTIVATING...', 28, y);
+    } else if (status === 'denied' || status === 'error') {
+      ctx.fillStyle = '#FF303A';
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText(status === 'denied' ? 'IDENTITY VERIFICATION FAILED' : 'VERIFICATION ERROR', 28, y); y += 34;
+      ctx.fillStyle = '#FFD0D0';
+      ctx.font = '15px monospace';
+      ctx.fillText('ACCESS DENIED', 28, y); y += 28;
+      ctx.fillText('EXPLORER SIGNATURE NOT RECOGNISED', 28, y); y += 28;
+      ctx.fillStyle = '#FF6B6B';
+      ctx.fillText('GATEWAY ACCESS RESTRICTED', 28, y);
+    } else if (isOpen && status === 'verifying') {
+      ctx.fillStyle = primary;
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText('INITIALISING ACCESS PROTOCOL', 28, y); y += 30;
+      ctx.fillStyle = '#D8FAFF';
+      ctx.font = '15px monospace';
+      ctx.fillText('SCANNING EXPLORER SIGNATURE...', 28, y); y += 26;
+      ctx.fillText('ESTABLISHING DIMENSIONAL LINK...', 28, y); y += 26;
+      ctx.fillText('AWAITING IDENTITY CONFIRMATION', 28, y);
+    } else if (nearby) {
+      ctx.fillStyle = primary;
+      ctx.font = 'bold 20px monospace';
+      ctx.fillText('EXPLORER DETECTED', 28, y); y += 34;
+      ctx.fillStyle = '#D8FAFF';
+      ctx.font = '15px monospace';
+      ctx.fillText(`WELCOME, ${name}`, 28, y); y += 28;
+      ctx.fillStyle = accent;
+      ctx.fillText('IDENTITY VERIFICATION REQUIRED', 28, y); y += 34;
+      ctx.fillStyle = '#D8FAFF';
+      ctx.font = '14px monospace';
+      ctx.fillText('PRESS E / TAP INTERACT TO INITIALISE', 28, y);
+    } else {
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText('GATEWAY STATUS: STANDBY', 28, y); y += 30;
+      ctx.fillStyle = '#D8FAFF';
+      ctx.font = '15px monospace';
+      ctx.fillText('DIMENSIONAL SIGNATURE: DETECTED', 28, y); y += 26;
+      ctx.fillText(`EXPLORER: ${name}`, 28, y); y += 26;
+      ctx.fillStyle = dim;
+      const scanDots = '.'.repeat(1 + Math.floor((t * 2) % 3));
+      ctx.fillText(`[ SCANNING ENVIRONMENT${scanDots} ]`, 28, y); y += 26;
+      ctx.fillStyle = accent;
+      ctx.fillText('AWAITING EXPLORER INPUT', 28, y);
+    }
+
+    // Scanning line animation
+    const scanY = 90 + ((t * 60) % (h - 140));
+    ctx.fillStyle = primary + '33';
+    ctx.fillRect(18, scanY, w - 36, 3);
+
+    // Small signal bars
+    ctx.fillStyle = primary;
+    for (let i = 0; i < 5; i++) {
+      const bh = 8 + Math.sin(t * 3 + i) * 6 + 6;
+      ctx.fillRect(w - 120 + i * 18, h - 60 - bh, 10, bh);
+    }
+    ctx.fillStyle = dim;
+    ctx.font = '11px monospace';
+    ctx.fillText('SIGNAL', w - 120, h - 38);
+
+    tex.needsUpdate = true;
+  });
+
+  const screenColor = screen?.status === 'granted' ? '#22E879' : screen?.status === 'denied' || screen?.status === 'error' ? '#FF303A' : '#4de8ff';
+
+  return (
+    <group position={pos}>
+      {/* Wide ground base plate */}
+      <mesh castShadow receiveShadow position={[0, 0.12, 0]}>
+        <boxGeometry args={[2.4, 0.24, 1.6]} />
+        <meshStandardMaterial color="#1f2830" roughness={0.7} metalness={0.4} />
+      </mesh>
+      {/* Pedestal column extending to ground */}
+      <mesh castShadow receiveShadow position={[0, 1.1, 0]}>
+        <boxGeometry args={[0.9, 2.0, 0.7]} />
+        <meshStandardMaterial color="#2d3842" roughness={0.55} metalness={0.5} />
+      </mesh>
+      {/* Control panel housing */}
+      <mesh castShadow receiveShadow position={[0, 2.35, 0.15]}>
+        <boxGeometry args={[1.5, 0.5, 0.5]} />
+        <meshStandardMaterial color="#25303a" roughness={0.5} metalness={0.55} />
+      </mesh>
+      {/* Holographic display mount */}
+      <mesh castShadow position={[0, 3.4, 0]}>
+        <boxGeometry args={[1.8, 1.6, 0.18]} />
+        <meshStandardMaterial color="#18222c" roughness={0.35} metalness={0.6} emissive="#071a22" emissiveIntensity={0.5} />
+      </mesh>
+      {/* Holographic screen (dynamic texture) */}
+      <mesh position={[0, 3.4, 0.12]}>
+        <planeGeometry args={[1.5, 1.25]} />
+        <meshBasicMaterial ref={matRef} transparent opacity={0.95} />
+      </mesh>
+      {/* Cyan/colored trim strips */}
+      <mesh position={[0, 2.1, 0.38]}>
+        <boxGeometry args={[1.2, 0.04, 0.02]} />
+        <meshStandardMaterial color={screenColor} emissive={screenColor} emissiveIntensity={1.5} />
+      </mesh>
+      <mesh position={[0, 4.15, 0.12]}>
+        <boxGeometry args={[1.4, 0.03, 0.01]} />
+        <meshStandardMaterial color={screenColor} emissive={screenColor} emissiveIntensity={1.2} />
+      </mesh>
+      {/* I.E.A. mark block */}
+      <mesh position={[0, 2.35, 0.42]}>
+        <boxGeometry args={[0.35, 0.08, 0.02]} />
+        <meshStandardMaterial color={screenColor} emissive={screenColor} emissiveIntensity={1.8} />
+      </mesh>
+      {/* Top status light */}
+      <mesh position={[0, 4.35, 0]}>
+        <boxGeometry args={[0.3, 0.1, 0.3]} />
+        <meshStandardMaterial color={screenColor} emissive={screenColor} emissiveIntensity={2.2} />
+      </mesh>
+      <pointLight position={[0, 4.5, 0.6]} color={screenColor} intensity={4} distance={10} />
+    </group>
+  );
+}
+
+// Keep old export name for compatibility during transition
+export const UnidentifiedStructure = DimensionalBeacon;
 
 export function DistantLights() {
   const lights = useMemo(() => Array.from({ length: 18 }, (_, i) => ({

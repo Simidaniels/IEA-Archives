@@ -12,7 +12,8 @@ import {
   AnomalySky,
   AlienFlora,
   RockFormations,
-  UnidentifiedStructure,
+  DimensionalBeacon,
+  DimensionalAccessTerminal,
   DistantLights,
   AnomalyParticles,
   sampleAnomalyHeight,
@@ -32,6 +33,7 @@ type Keys = { forward: boolean; back: boolean; left: boolean; right: boolean; ru
 const MISSION_ID = "EXP-001";
 const ALIEN_POS = getAlienPosition();
 const STRUCTURE_POS = new THREE.Vector3(0, sampleAnomalyHeight(0, -28), -28);
+const TERMINAL_POS = new THREE.Vector3(0, sampleAnomalyHeight(0, -19), -19);
 
 type Objective = { id: string; text: string };
 const OBJECTIVES: Objective[] = [
@@ -71,10 +73,20 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
   const [signalStrength, setSignalStrength] = useState(0);
   const [glitch, setGlitch] = useState(0); // 0..1
   const [discoveryNote, setDiscoveryNote] = useState<string | null>(null);
+  const [mobilePanelTab, setMobilePanelTab] = useState<'objectives'|'scanner'|'status'>('objectives');
+  const [mobilePanelOpen, setMobilePanelOpen] = useState(true);
+  const [beaconState, setBeaconState] = useState<'normal'|'granted'|'denied'>('normal');
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [nearTerminal, setNearTerminal] = useState(false);
+  const [terminalNameInput, setTerminalNameInput] = useState('');
+  const [terminalStatus, setTerminalStatus] = useState<'idle'|'verifying'|'granted'|'denied'|'error'>('idle');
+  const [terminalMessage, setTerminalMessage] = useState('');
+  const [keyCopied, setKeyCopied] = useState(false);
 
   const phaseRef = useRef<Phase>("exploring");
   const nearStructureRef = useRef(false);
   const nearAlienRef = useRef(false);
+  const nearTerminalRef = useRef(false);
   const alienVisibleRef = useRef(alreadyComplete);
   const artefactIssuedRef = useRef(alreadyComplete);
   const issuingRef = useRef(false);
@@ -85,16 +97,31 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
   const explorerPos = useRef(new THREE.Vector3(0, 0, 18));
   const explorerYaw = useRef(Math.PI);
   const cameraAngle = useRef(Math.PI);
+  const cameraPitch = useRef(0.12); // vertical look offset for FollowCamera
   const keys = useRef<Keys>({ forward: false, back: false, left: false, right: false, run: false });
+  const joystickRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const runPressedRef = useRef(false);
+  const kbRunRef = useRef(false);
+  const joystickDrivingRef = useRef(false);
   const dragging = useRef(false);
   const lastX = useRef(0);
+  const lastY = useRef(0);
+  const lastTouchCamId = useRef<number | null>(null);
 
   useEffect(() => { phaseRef.current = phase; }, [phase]);
   useEffect(() => { nearStructureRef.current = nearStructure; }, [nearStructure]);
   useEffect(() => { nearAlienRef.current = nearAlien; }, [nearAlien]);
+  useEffect(() => { nearTerminalRef.current = nearTerminal; }, [nearTerminal]);
   useEffect(() => { alienVisibleRef.current = alienVisible; }, [alienVisible]);
   useEffect(() => { artefactIssuedRef.current = artefactIssued; }, [artefactIssued]);
   useEffect(() => { objectiveRef.current = objectiveStatus; }, [objectiveStatus]);
+  useEffect(() => {
+    if (explorer.state.omniverseAccessKey?.code && explorer.state.missionState?.omniverseAccessVerified) {
+      setBeaconState('granted');
+    }
+  }, [explorer.state.omniverseAccessKey?.code, explorer.state.missionState?.omniverseAccessVerified]);
+
+
 
   // initial spawn on terrain
   useEffect(() => {
@@ -107,7 +134,7 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
       if (e.code === "KeyS" || e.code === "ArrowDown") keys.current.back = true;
       if (e.code === "KeyA" || e.code === "ArrowLeft") keys.current.left = true;
       if (e.code === "KeyD" || e.code === "ArrowRight") keys.current.right = true;
-      if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.current.run = true;
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") kbRunRef.current = true;
       if (e.code === "KeyF") setScanOn((v) => !v);
       if (e.code === "KeyE") interactRef.current();
       if (e.code === "Escape") setContactOpen(false);
@@ -117,11 +144,62 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
       if (e.code === "KeyS" || e.code === "ArrowDown") keys.current.back = false;
       if (e.code === "KeyA" || e.code === "ArrowLeft") keys.current.left = false;
       if (e.code === "KeyD" || e.code === "ArrowRight") keys.current.right = false;
-      if (e.code === "ShiftLeft" || e.code === "ShiftRight") keys.current.run = false;
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") kbRunRef.current = false;
     };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); };
+  }, []);
+
+  // Merge mobile joystick + run into keys (polled lightly)
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const j = joystickRef.current;
+      const dead = 0.18;
+      const joyActive = Math.hypot(j.x, j.y) > dead;
+      if (joyActive) {
+        keys.current.forward = j.y > dead;
+        keys.current.back = j.y < -dead;
+        keys.current.right = j.x > dead;
+        keys.current.left = j.x < -dead;
+        joystickDrivingRef.current = true;
+      } else if (joystickDrivingRef.current) {
+        keys.current.forward = false;
+        keys.current.back = false;
+        keys.current.left = false;
+        keys.current.right = false;
+        joystickDrivingRef.current = false;
+      }
+      keys.current.run = kbRunRef.current || runPressedRef.current;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Reset inputs on blur/visibility change to avoid stuck movement
+  useEffect(() => {
+    const resetAll = () => {
+      joystickRef.current = { x: 0, y: 0 };
+      runPressedRef.current = false;
+      kbRunRef.current = false;
+      if (joystickDrivingRef.current) {
+        keys.current.forward = false;
+        keys.current.back = false;
+        keys.current.left = false;
+        keys.current.right = false;
+        joystickDrivingRef.current = false;
+      }
+      keys.current.run = false;
+    };
+    const onVis = () => { if (document.hidden) resetAll(); };
+    window.addEventListener('blur', resetAll);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('blur', resetAll);
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   const recordDiscoveryOnce = useCallback(() => {
@@ -145,6 +223,15 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
   const handleInteract = useCallback(() => {
     const p = phaseRef.current;
     if (p === "report") return;
+
+    if (nearTerminalRef.current) {
+      setTerminalOpen(true);
+      setTerminalNameInput(explorer.state.name && explorer.state.name !== "RECRUIT" ? explorer.state.name : "");
+      setTerminalStatus('idle');
+      setTerminalMessage('');
+      setKeyCopied(false);
+      return;
+    }
 
     if (!objectiveRef.current.zone) {
       setObjectiveStatus((o) => ({ ...o, zone: true }));
@@ -186,8 +273,10 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
       const pos = explorerPos.current;
       const dStructure = pos.distanceTo(STRUCTURE_POS);
       const dAlien = pos.distanceTo(ALIEN_POS);
+      const dTerminal = pos.distanceTo(TERMINAL_POS);
       setNearStructure(dStructure < 5.5);
       setNearAlien(dAlien < 4.2 && alienVisibleRef.current);
+      setNearTerminal(dTerminal < 4.5);
 
       // signal strength rises as player approaches structure
       const strength = clamp(Math.round((1 - clamp(dStructure / 55, 0, 1)) * 100), 0, 100);
@@ -277,19 +366,33 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
   const canFinish = artefactIssued;
 
   return (
-    <div
-      className="absolute inset-0 bg-[#05070c]"
-      onPointerDown={(e) => { dragging.current = true; lastX.current = e.clientX; }}
-      onPointerMove={(e) => {
-        if (!dragging.current) return;
-        const dx = e.clientX - lastX.current;
-        lastX.current = e.clientX;
-        cameraAngle.current += dx * 0.005;
-      }}
-      onPointerUp={() => { dragging.current = false; }}
-      onPointerLeave={() => { dragging.current = false; }}
-    >
-      <div className="absolute inset-0">
+    <div className="absolute inset-0 bg-[#05070c] select-none" style={{ touchAction: "none" }}>
+      <div
+        className="absolute inset-0"
+        style={{ touchAction: "none" }}
+        onPointerDown={(e) => {
+          // avoid starting camera drag when interacting with UI overlays (buttons etc.) - but overlays are siblings; pointer events bubble? no, they are separate elements. This div is behind overlays in DOM? No: in JSX, Canvas div is rendered first, then HUD overlays after. So overlays are on top (higher z-index in many cases) and will receive pointer events first. So camera drag on this div only happens if overlay doesn't capture. But better to also check: if pointer is on a control, ignore. Simpler: only start drag if e.target is the canvas container or canvas element.
+          const target = e.target as HTMLElement;
+          if (target.closest("[data-ui-control]")) return;
+          dragging.current = true;
+          lastX.current = e.clientX;
+          lastY.current = e.clientY;
+          lastTouchCamId.current = e.pointerId;
+          try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch {}
+        }}
+        onPointerMove={(e) => {
+          if (!dragging.current || e.pointerId !== lastTouchCamId.current) return;
+          const dx = e.clientX - lastX.current;
+          const dy = e.clientY - lastY.current;
+          lastX.current = e.clientX;
+          lastY.current = e.clientY;
+          cameraAngle.current += dx * 0.005;
+          cameraPitch.current = clamp(cameraPitch.current + (-dy) * 0.0025, -0.15, 0.55);
+        }}
+        onPointerUp={(e) => { if (e.pointerId === lastTouchCamId.current) dragging.current = false; }}
+        onPointerCancel={() => { dragging.current = false; }}
+        onPointerLeave={() => { dragging.current = false; }}
+      >
         <Canvas camera={{ position: [0, 4.5, 28], fov: 58 }} dpr={[1, 1.75]} shadows>
           <color attach="background" args={["#0a1018"]} />
           <ambientLight intensity={0.28 + glitch * 0.08} />
@@ -304,18 +407,21 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
             <AlienFlora />
             <DistantLights />
             <AnomalyParticles intensity={glitch} />
-            <UnidentifiedStructure glitchIntensity={glitch} />
+            <DimensionalBeacon glitchIntensity={glitch} beaconState={beaconState} />
+            <DimensionalAccessTerminal screen={{ nearby: nearTerminal, isOpen: terminalOpen, status: terminalStatus, playerName: explorer.state.name || explorer.state.username || 'Explorer', accessKey: explorer.state.omniverseAccessKey?.code }} />
             <AlienEntity position={ALIEN_POS} visible={alienVisible} contacted={!!objectiveStatus.contact} />
             <Astronaut
               posRef={explorerPos}
               yawRef={explorerYaw}
               cameraAngleRef={cameraAngle}
               keysRef={keys}
-              frozen={contactOpen}
+              frozen={contactOpen || terminalOpen}
               sampleHeight={sampleAnomalyHeight}
               resolveCollision={resolveAnomalyCollisions}
+              destination={STRUCTURE_POS}
+              displayName={explorer.state.name || explorer.state.username || 'Explorer'}
             />
-            <FollowCamera explorerPos={explorerPos} cameraAngle={cameraAngle} />
+            <FollowCamera explorerPos={explorerPos} cameraAngle={cameraAngle} cameraPitch={cameraPitch} />
           </Suspense>
         </Canvas>
       </div>
@@ -337,13 +443,13 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
           <p className="mt-1 font-display text-[0.72rem] tracking-[0.12em] text-ink uppercase">I.E.A. FIELD OPERATION</p>
           <p className="mt-1 font-mono text-[0.58rem] text-muted">{log}</p>
         </div>
-        <button type="button" onClick={onExit} className="pointer-events-auto border border-line bg-void/75 px-3.5 py-2.5 font-display text-[0.55rem] tracking-[0.18em] text-muted uppercase backdrop-blur-md hover:border-cyan hover:text-cyan">
-          Exit to briefing
+        <button type="button" onClick={onExit} className="pointer-events-auto border border-line bg-void/75 px-2.5 py-2 font-display text-[0.5rem] tracking-[0.14em] text-muted uppercase backdrop-blur-md hover:border-cyan hover:text-cyan">
+          <span className="hidden sm:inline">Exit to briefing</span><span className="sm:hidden">Exit</span>
         </button>
       </div>
 
-      {/* objectives */}
-      <div className="pointer-events-none absolute left-3 top-[9.5rem] z-30 w-[min(19rem,calc(100vw-1.5rem))] border border-line bg-void/72 p-4 backdrop-blur-md">
+      {/* Desktop objectives + scanner */}
+      <div className="pointer-events-none absolute left-3 top-[9.5rem] z-30 hidden w-[min(19rem,calc(100vw-1.5rem))] border border-line bg-void/72 p-4 backdrop-blur-md md:block">
         <div className="flex items-center justify-between gap-2">
           <p className="font-display text-[0.5rem] tracking-[0.2em] text-cyan uppercase">Objectives</p>
           <p className="font-mono text-[0.55rem] text-muted">{completedCount}/{objectiveList.length}</p>
@@ -357,9 +463,7 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
           ))}
         </ul>
       </div>
-
-      {/* scanner */}
-      <div className="pointer-events-none absolute right-3 top-[9.5rem] z-30 w-[min(16rem,calc(100vw-1.5rem))] border border-line bg-void/72 p-4 backdrop-blur-md">
+      <div className="pointer-events-none absolute right-3 top-[9.5rem] z-30 hidden w-[min(16rem,calc(100vw-1.5rem))] border border-line bg-void/72 p-4 backdrop-blur-md md:block">
         <div className="flex items-center justify-between">
           <p className="font-display text-[0.5rem] tracking-[0.2em] text-cyan uppercase">Anomaly scanner</p>
           <span className="font-mono text-[0.58rem] text-muted">{scanOn ? "ACTIVE" : "STANDBY"}</span>
@@ -372,10 +476,73 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
         {glitch > 0.25 ? <p className="mt-2 font-mono text-[0.58rem] text-amber-300">INTERFERENCE: {Math.round(glitch * 100)}%</p> : null}
       </div>
 
-      {/* interaction prompt */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-8 z-30 flex justify-center px-4">
+      {/* Mobile tabbed panel */}
+      <div className="pointer-events-auto absolute left-3 right-3 top-[9.5rem] z-30 md:hidden" data-ui-control>
+        <div className="border border-line bg-void/80 backdrop-blur-md">
+          <div className="flex items-center justify-between border-b border-line px-3 py-2">
+            <div className="flex gap-2">
+              {(['objectives','scanner','status'] as const).map((tab) => (
+                <button key={tab} type="button" onClick={() => setMobilePanelTab(tab)} className={`px-2 py-1 font-display text-[0.5rem] tracking-[0.14em] uppercase ${mobilePanelTab===tab ? 'text-cyan border-b border-cyan' : 'text-dim'}`}>
+                  {tab}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => setMobilePanelOpen(v=>!v)} className="font-display text-[0.5rem] tracking-[0.14em] text-dim uppercase">
+              {mobilePanelOpen ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {mobilePanelOpen ? (
+            <div className="p-3">
+              {mobilePanelTab === 'objectives' ? (
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-display text-[0.5rem] tracking-[0.2em] text-cyan uppercase">Objectives</p>
+                    <p className="font-mono text-[0.55rem] text-muted">{completedCount}/{objectiveList.length}</p>
+                  </div>
+                  <ul className="mt-2 space-y-1.5">
+                    {objectiveList.map((o) => (
+                      <li key={o.id} className="flex items-start gap-2 text-xs">
+                        <span className={objectiveStatus[o.id] ? "mt-0.5 text-cyan" : "mt-0.5 text-dim"}>{objectiveStatus[o.id] ? "◉" : "○"}</span>
+                        <span className={objectiveStatus[o.id] ? "text-muted line-through decoration-cyan/40" : "text-muted"}>{o.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {mobilePanelTab === 'scanner' ? (
+                <div>
+                  <div className="flex items-center justify-between">
+                    <p className="font-display text-[0.5rem] tracking-[0.2em] text-cyan uppercase">Anomaly scanner</p>
+                    <span className="font-mono text-[0.58rem] text-muted">{scanOn ? "ACTIVE" : "STANDBY"}</span>
+                  </div>
+                  <div className="mt-2 h-2 w-full bg-void/80">
+                    <div className="h-full bg-cyan transition-all" style={{ width: `${scanOn ? signalStrength : 0}%` }} />
+                  </div>
+                  <p className="mt-2 font-mono text-[0.58rem] text-muted">SIGNAL: {scanOn ? `${signalStrength}%` : "---"}</p>
+                  <p className="mt-2 text-xs leading-relaxed text-muted">{scanOn ? (signalStrength > 70 ? "Source close. Distortion detected." : signalStrength > 35 ? "Signature detected. Continue." : "Weak signature.") : "Tap SCAN to activate."}</p>
+                </div>
+              ) : null}
+              {mobilePanelTab === 'status' ? (
+                <div className="space-y-1 text-xs text-muted">
+                  <p><span className="text-dim">PHASE:</span> <span className="text-ink">{phase.toUpperCase()}</span></p>
+                  <p><span className="text-dim">SIGNAL:</span> <span className="text-ink">{signalStrength}%</span></p>
+                  {glitch > 0.25 ? <p><span className="text-dim">INTERFERENCE:</span> <span className="text-amber-300">{Math.round(glitch*100)}%</span></p> : null}
+                  <p className="font-mono text-[0.6rem] text-dim">{log}</p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      {/* interaction prompt (desktop hints) */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-8 z-30 hidden justify-center px-4 md:flex">
         <div className="border border-line bg-void/75 px-5 py-3 text-center backdrop-blur-md">
-          {nearAlien && alienVisible && !artefactIssued ? (
+          {nearTerminal ? (
+            <button type="button" onClick={handleInteract} className="pointer-events-auto font-display text-[0.62rem] tracking-[0.18em] text-cyan uppercase hover:text-ink">
+              Press E to ACCESS TERMINAL
+            </button>
+          ) : nearAlien && alienVisible && !artefactIssued ? (
             <button type="button" onClick={handleInteract} className="pointer-events-auto font-display text-[0.62rem] tracking-[0.18em] text-cyan uppercase hover:text-ink">
               Press E / Click to {objectiveStatus.contact ? "COMMUNICATE / RECEIVE ARTEFACT" : "ATTEMPT COMMUNICATION"}
             </button>
@@ -392,10 +559,242 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
           )}
         </div>
       </div>
+      {/* Mobile interaction hint */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-[11.5rem] z-30 flex justify-center px-4 md:hidden">
+        <div className="border border-line bg-void/75 px-4 py-2 text-center backdrop-blur-md">
+          {nearTerminal ? (
+            <button type="button" data-ui-control onClick={handleInteract} className="pointer-events-auto font-display text-[0.55rem] tracking-[0.14em] text-cyan uppercase hover:text-ink">
+              TAP INTERACT — ACCESS TERMINAL
+            </button>
+          ) : nearAlien && alienVisible && !artefactIssued ? (
+            <button type="button" data-ui-control onClick={handleInteract} className="pointer-events-auto font-display text-[0.55rem] tracking-[0.14em] text-cyan uppercase hover:text-ink">
+              TAP INTERACT
+            </button>
+          ) : nearStructure && !objectiveStatus.structure ? (
+            <button type="button" data-ui-control onClick={handleInteract} className="pointer-events-auto font-display text-[0.55rem] tracking-[0.14em] text-cyan uppercase hover:text-ink">
+              TAP INTERACT
+            </button>
+          ) : canFinish ? (
+            <button type="button" data-ui-control onClick={() => setPhase("report")} className="pointer-events-auto font-display text-[0.55rem] tracking-[0.14em] text-cyan uppercase hover:text-ink">
+              OPEN REPORT
+            </button>
+          ) : (
+            <p className="font-display text-[0.5rem] tracking-[0.12em] text-muted uppercase">JOYSTICK MOVE · DRAG LOOK · USE BUTTONS</p>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile controls */}
+      <div className="pointer-events-auto absolute bottom-[max(1rem,env(safe-area-inset-bottom))] left-3 z-40 md:hidden" data-ui-control>
+        <div className="mb-1 text-center font-display text-[0.45rem] tracking-[0.16em] text-dim uppercase">Move</div>
+        <div
+          className="relative h-28 w-28 rounded-full border border-cyan/40 bg-void/60 backdrop-blur-md touch-none"
+          onLostPointerCapture={() => {
+            joystickRef.current = { x: 0, y: 0 };
+            const knob = (document.querySelector('[data-joystick-knob]') as HTMLElement | null);
+            if (knob) knob.style.transform = 'translate(0px, 0px)';
+          }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            const base = e.currentTarget as HTMLElement;
+            const knob = base.querySelector('[data-joystick-knob]') as HTMLElement | null;
+            try { base.setPointerCapture(e.pointerId); } catch {}
+            const rect = base.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const maxR = rect.width / 2 - 10;
+            const update = (clientX: number, clientY: number) => {
+              const dx = clientX - cx;
+              const dy = clientY - cy;
+              const dist = Math.hypot(dx, dy);
+              const clamped = dist > maxR ? maxR / dist : 1;
+              const nx = (dx * clamped) / maxR;
+              const ny = (-dy * clamped) / maxR; // up is positive
+              joystickRef.current = { x: nx, y: ny };
+              if (knob) knob.style.transform = `translate(${dx * clamped}px, ${dy * clamped}px)`;
+            };
+            update(e.clientX, e.clientY);
+            const move = (ev: PointerEvent) => update(ev.clientX, ev.clientY);
+            const up = () => {
+              joystickRef.current = { x: 0, y: 0 };
+              if (knob) knob.style.transform = 'translate(0px, 0px)';
+              window.removeEventListener('pointermove', move);
+              window.removeEventListener('pointerup', up);
+              window.removeEventListener('pointercancel', up);
+            };
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', up);
+          }}
+        >
+          <div className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-cyan bg-cyan/30" data-joystick-knob />
+        </div>
+      </div>
+      <div className="pointer-events-auto absolute bottom-[max(1rem,env(safe-area-inset-bottom))] right-3 z-40 flex flex-col gap-2 md:hidden" data-ui-control>
+        <button
+          type="button"
+          onPointerDown={() => { runPressedRef.current = true; }}
+          onPointerUp={() => { runPressedRef.current = false; }}
+          onPointerCancel={() => { runPressedRef.current = false; }}
+          onPointerLeave={() => { runPressedRef.current = false; }}
+          className="border border-line bg-void/70 px-4 py-3 font-display text-[0.55rem] tracking-[0.18em] text-muted uppercase backdrop-blur-md active:border-cyan active:text-cyan"
+        >
+          Run
+        </button>
+        <button
+          type="button"
+          onClick={() => setScanOn((v) => !v)}
+          className={`border px-4 py-3 font-display text-[0.55rem] tracking-[0.18em] uppercase backdrop-blur-md ${scanOn ? 'border-cyan bg-cyan/15 text-cyan' : 'border-line bg-void/70 text-muted'}`}
+        >
+          Scan
+        </button>
+        <button
+          type="button"
+          onClick={handleInteract}
+          className="border border-line bg-void/70 px-4 py-3 font-display text-[0.55rem] tracking-[0.18em] text-muted uppercase backdrop-blur-md active:border-cyan active:text-cyan"
+        >
+          Interact
+        </button>
+      </div>
 
       {discoveryNote ? (
         <div className="pointer-events-none absolute inset-x-0 top-[22%] z-30 flex justify-center px-4">
           <div className="border border-cyan/30 bg-void/80 px-5 py-3 font-display text-[0.58rem] tracking-[0.18em] text-cyan uppercase backdrop-blur-md">{discoveryNote}</div>
+        </div>
+      ) : null}
+
+      {/* Dimensional Access Terminal modal */}
+      {terminalOpen ? (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div className="w-full max-w-xl border border-cyan/30 bg-[#020a12]/95 p-6 backdrop-blur-md sm:p-8">
+            <p className="font-display text-[0.55rem] tracking-[0.28em] text-cyan/85 uppercase">I.E.A. Dimensional Access Terminal</p>
+            <h3 className="mt-3 font-display text-xl tracking-[0.08em] text-ink uppercase sm:text-2xl">Identity Verification Required</h3>
+            <p className="mt-3 text-sm leading-relaxed text-muted">Explorer identification is required before Omniverse access can be authorised.</p>
+            {terminalStatus === 'granted' ? (
+              <div className="mt-5 space-y-3">
+                <p className="font-display text-[0.6rem] tracking-[0.2em] text-green-400 uppercase">Identity Verified</p>
+                <p className="font-mono text-sm text-cyan">EXPLORER: {explorer.state.name || explorer.state.username}</p>
+                <p className="font-display text-[0.6rem] tracking-[0.2em] text-green-400 uppercase">Omniverse Access Granted</p>
+                <p className="text-xs text-muted">Dimensional signature accepted.</p>
+                {explorer.state.omniverseAccessKey?.code ? (
+                  <div className="mt-3 border border-green-500/30 bg-black/40 p-3">
+                    <p className="font-display text-[0.5rem] tracking-[0.2em] text-dim uppercase">Omniverse Access Key</p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <p className="font-mono text-lg tracking-[0.12em] text-green-300 select-all">{explorer.state.omniverseAccessKey.code}</p>
+                      <button
+                        type="button"
+                        aria-label="Copy access key"
+                        title="Copy access key"
+                        onClick={async () => {
+                          const code = explorer.state.omniverseAccessKey?.code || '';
+                          try {
+                            if (navigator.clipboard?.writeText) {
+                              await navigator.clipboard.writeText(code);
+                            } else {
+                              throw new Error('no clipboard');
+                            }
+                            setKeyCopied(true);
+                            window.setTimeout(() => setKeyCopied(false), 2000);
+                          } catch {
+                            // fallback: select text (user can copy manually)
+                            try {
+                              const el = document.createElement('textarea');
+                              el.value = code;
+                              document.body.appendChild(el);
+                              el.select();
+                              document.execCommand('copy');
+                              document.body.removeChild(el);
+                              setKeyCopied(true);
+                              window.setTimeout(() => setKeyCopied(false), 2000);
+                            } catch { /* ignore */ }
+                          }
+                        }}
+                        className="inline-flex size-9 shrink-0 items-center justify-center border border-green-500/40 text-green-300 hover:bg-green-500/10"
+                      >
+                        {keyCopied ? (
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>
+                        ) : (
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-4" aria-hidden="true"><rect x="9" y="9" width="10" height="10" rx="2"/><path d="M7 15H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v1"/></svg>
+                        )}
+                      </button>
+                    </div>
+                    {keyCopied ? <p className="mt-2 text-xs text-green-400">ACCESS KEY COPIED</p> : null}
+                    <p className="mt-1 text-xs text-muted">Status: ACTIVE</p>
+                  </div>
+                ) : null}
+                <p className="mt-3 font-display text-[0.55rem] tracking-[0.16em] text-cyan uppercase">Gateway Status: Authorised · Energy Output: Maximum</p>
+                <div className="mt-5 flex gap-3">
+                  <button type="button" onClick={() => { setTerminalOpen(false); }} className="border border-cyan bg-cyan/15 px-5 py-2.5 font-display text-[0.58rem] tracking-[0.2em] text-cyan uppercase hover:bg-cyan hover:text-void">Close</button>
+                </div>
+              </div>
+            ) : terminalStatus === 'denied' || terminalStatus === 'error' ? (
+              <div className="mt-5 space-y-3">
+                <p className="font-display text-[0.6rem] tracking-[0.2em] text-red-400 uppercase">{terminalStatus === 'denied' ? 'Identity Verification Failed' : 'Verification Error'}</p>
+                <p className="text-sm text-red-200/90">{terminalMessage || 'Access denied. Explorer signature not recognised.'}</p>
+                <div className="mt-5 flex gap-3">
+                  <button type="button" onClick={() => { setTerminalStatus('idle'); setTerminalMessage(''); }} className="border border-red-400/50 px-5 py-2.5 font-display text-[0.58rem] tracking-[0.2em] text-red-300 uppercase hover:bg-red-950/30">Try Again</button>
+                  <button type="button" onClick={() => setTerminalOpen(false)} className="border border-line px-5 py-2.5 font-display text-[0.58rem] tracking-[0.2em] text-muted uppercase hover:text-ink">Close</button>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-5">
+                <label className="block font-display text-[0.55rem] tracking-[0.2em] text-dim uppercase">Enter Explorer Name</label>
+                <input
+                  value={terminalNameInput}
+                  onChange={(e) => setTerminalNameInput(e.target.value)}
+                  placeholder="Enter your registered explorer name"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  className="mt-2 w-full border border-cyan/30 bg-black/50 px-4 py-3 font-mono text-sm tracking-[0.08em] text-ink outline-none placeholder:text-dim/60 focus:border-cyan/60"
+                />
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    disabled={terminalStatus === 'verifying' || !explorer.state.registered}
+                    onClick={async () => {
+                      setTerminalStatus('verifying');
+                      setTerminalMessage('');
+                      const entered = terminalNameInput.trim().toLowerCase();
+                      const registeredName = (explorer.state.name || '').trim().toLowerCase();
+                      const registeredUser = (explorer.state.username || '').trim().toLowerCase();
+                      if (!explorer.state.registered || !registeredUser) {
+                        setTerminalStatus('error');
+                        setTerminalMessage('No explorer profile detected. Register in THE WAYFARER first.');
+                        setBeaconState('denied');
+                        return;
+                      }
+                      // Compare submitted name with registered identity (name or username)
+                      if (entered !== registeredName && entered !== registeredUser) {
+                        setTerminalStatus('denied');
+                        setTerminalMessage('EXPLORER SIGNATURE NOT RECOGNISED. Access denied.');
+                        setBeaconState('denied');
+                        return;
+                      }
+                      try {
+                        const key = await explorer.issueOmniverseAccessKey();
+                        if (!key?.code) {
+                          setTerminalStatus('error');
+                          setTerminalMessage('Key issuance failed. Signal unstable. Try again.');
+                          return;
+                        }
+                        explorer.markOmniverseAccessVerified();
+                        setBeaconState('granted');
+                        setTerminalStatus('granted');
+                      } catch {
+                        setTerminalStatus('error');
+                        setTerminalMessage('Verification failed. Network/signal error. Try again.');
+                      }
+                    }}
+                    className="border border-cyan bg-cyan/15 px-5 py-2.5 font-display text-[0.58rem] tracking-[0.2em] text-cyan uppercase hover:bg-cyan hover:text-void disabled:opacity-50"
+                  >
+                    {terminalStatus === 'verifying' ? 'Verifying...' : 'Verify Explorer Identity'}
+                  </button>
+                  <button type="button" onClick={() => setTerminalOpen(false)} className="border border-line px-5 py-2.5 font-display text-[0.58rem] tracking-[0.2em] text-muted uppercase hover:text-ink">Cancel</button>
+                </div>
+                {!explorer.state.registered ? <p className="mt-3 text-xs text-amber-300/80">No explorer profile detected. Complete registration in THE WAYFARER first.</p> : null}
+              </div>
+            )}
+          </div>
         </div>
       ) : null}
 
@@ -475,13 +874,14 @@ export function AnomalyMission({ onExit, onMissionRecorded, onComplete }: Props)
   );
 }
 
-function FollowCamera({ explorerPos, cameraAngle }: { explorerPos: React.MutableRefObject<THREE.Vector3>; cameraAngle: React.MutableRefObject<number> }) {
+function FollowCamera({ explorerPos, cameraAngle, cameraPitch }: { explorerPos: React.MutableRefObject<THREE.Vector3>; cameraAngle: React.MutableRefObject<number>; cameraPitch: React.MutableRefObject<number> }) {
   const lookTarget = useRef(new THREE.Vector3());
   useFrame(({ camera }, dt) => {
     const d = Math.min(dt, 0.05);
     const lerp = 1 - Math.exp(-4 * d);
     const behindDist = 7.2;
-    const height = 3.6;
+    const baseHeight = 3.6;
+    const height = baseHeight + cameraPitch.current * 4.0;
     const behind = new THREE.Vector3(
       Math.sin(cameraAngle.current) * -behindDist,
       height,
@@ -489,9 +889,9 @@ function FollowCamera({ explorerPos, cameraAngle }: { explorerPos: React.Mutable
     );
     const desired = explorerPos.current.clone().add(behind);
     const minCamY = sampleAnomalyHeight(desired.x, desired.z) + 1.8;
-    desired.y = Math.max(desired.y, minCamY, explorerPos.current.y + 1.8);
+    desired.y = Math.max(desired.y, minCamY, explorerPos.current.y + 1.2);
     camera.position.lerp(desired, lerp);
-    const targetLook = explorerPos.current.clone().add(new THREE.Vector3(0, 1.45, 0));
+    const targetLook = explorerPos.current.clone().add(new THREE.Vector3(0, 2.5 + cameraPitch.current * 1.2, 0));
     lookTarget.current.lerp(targetLook, 1 - Math.exp(-8 * d));
     camera.lookAt(lookTarget.current);
   });
