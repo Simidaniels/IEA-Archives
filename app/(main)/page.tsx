@@ -3,8 +3,8 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Radio, ScanEye, ShieldAlert } from "lucide-react";
 import { HeroHeadline } from "@/components/ui/hero-headline";
 import { VoidBreachButton } from "@/components/ui/void-breach";
-import { HeroPortal } from "@/components/ui/hero-portal";
-import { StarField } from "@/components/ui/star-field";import { SignalWaveform } from "@/components/ui/signal-waveform";
+import ParticleHead from "@/components/ui/ParticleHead";
+import { SignalWaveform } from "@/components/ui/signal-waveform";
 import { RecordCard } from "@/components/ui/record-card";
 import { RecordVisual } from "@/components/ui/record-visual";
 import { SectionHeading } from "@/components/ui/section-heading";
@@ -31,20 +31,10 @@ export default function HomePage() {
   return (
     <>
       {/* ---------------- HERO ---------------- */}
-      <section aria-labelledby="hero-title" className="relative overflow-hidden border-b border-line">
-        <div className="absolute inset-0" aria-hidden="true">
-          <Image
-            src="/images/hero-nebula.jpg"
-            alt=""
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover opacity-55"
-          />
-          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(2,3,10,0.55)_0%,rgba(2,3,10,0.35)_40%,rgba(2,3,10,0.96)_100%)]" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_50%_at_70%_40%,rgba(77,232,255,0.12),transparent_65%)]" />
+      <section aria-labelledby="hero-title" className="relative overflow-hidden border-b border-line bg-[#01030a]">
+        <div className="absolute inset-0 z-0" aria-hidden="true">
+          <ParticleHead headX={0.72} />
         </div>
-        <StarField className="absolute inset-0 h-full w-full opacity-70" />
 
         <div className="relative mx-auto grid min-h-[calc(100svh-4.5rem)] max-w-[1440px] items-center gap-10 px-[var(--gutter)] py-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:py-20">
           <div className="max-w-3xl">
@@ -76,9 +66,7 @@ export default function HomePage() {
             </dl>
           </div>
 
-          <div className="relative mx-auto hidden w-full max-w-[34rem] justify-self-center sm:block lg:justify-self-end">
-            <HeroPortal />
-          </div>
+
         </div>
 
         <div className="relative mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 border-t border-line px-[var(--gutter)] py-3 font-display text-[0.52rem] tracking-[0.24em] uppercase text-dim">
