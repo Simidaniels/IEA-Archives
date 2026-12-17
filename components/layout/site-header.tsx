@@ -9,6 +9,8 @@ import { homeNav, navGroups, site } from "@/lib/site";
 import { GlobalSearch } from "@/components/ui/global-search";
 import { cn } from "@/lib/utils";
 import { AgencyMark } from "./agency-mark";
+import { NavPendingInline, NavPendingSignal } from "./nav-link";
+import { RouteProgress } from "./route-progress";
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
@@ -78,6 +80,7 @@ export function SiteHeader() {
   return (
     <>
     <header className="fixed inset-x-0 top-0 z-50 border-b border-line bg-void/80 backdrop-blur-xl">
+      <RouteProgress />
       <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-4 px-[var(--gutter)] lg:h-[4.5rem]">
         <Link href="/" aria-label={`${site.name} home`} className="group flex shrink-0 items-center gap-3">
           <AgencyMark className="size-8 transition-transform duration-500 group-hover:rotate-[18deg] lg:size-9" />
@@ -100,7 +103,8 @@ export function SiteHeader() {
                   isActive(pathname, homeNav.href) ? "text-cyan" : "text-muted hover:text-ink",
                 )}
               >
-                Home
+                <span>Home</span>
+                <NavPendingSignal />
               </Link>
             </li>
             {navGroups.map((group) => {
@@ -163,7 +167,7 @@ export function SiteHeader() {
                             href={item.href}
                             aria-current={active ? "page" : undefined}
                             className={cn(
-                              "group flex h-full flex-col gap-1 border border-transparent px-3 py-2.5 transition-colors hover:border-line hover:bg-abyss/60",
+                              "group relative flex h-full flex-col gap-1 border border-transparent px-3 py-2.5 transition-colors hover:border-line hover:bg-abyss/60",
                               active && "border-line bg-abyss/60",
                             )}
                           >
@@ -183,6 +187,7 @@ export function SiteHeader() {
                             {item.note ? (
                               <span className="text-[0.65rem] leading-relaxed text-dim">{item.note}</span>
                             ) : null}
+                            <NavPendingSignal />
                           </Link>
                         </li>
                       );
@@ -253,12 +258,13 @@ export function SiteHeader() {
                     onClick={() => setOpen(false)}
                     aria-current={isActive(pathname, homeNav.href) ? "page" : undefined}
                     className={cn(
-                      "flex items-baseline gap-4 py-4 font-display text-xl tracking-[0.08em] uppercase transition-colors",
+                      "relative flex items-baseline gap-4 py-4 font-display text-xl tracking-[0.08em] uppercase transition-colors",
                       isActive(pathname, homeNav.href) ? "text-cyan" : "text-ink hover:text-cyan",
                     )}
                   >
                     <span className="text-[0.6rem] tracking-[0.2em] text-dim">{homeNav.code}</span>
-                    Home
+                    <span>Home</span>
+                    <NavPendingInline />
                   </Link>
                 </motion.li>
                 {navGroups.map((group, i) => (
@@ -291,12 +297,13 @@ export function SiteHeader() {
                                 onClick={() => setOpen(false)}
                                 aria-current={active ? "page" : undefined}
                                 className={cn(
-                                  "flex items-baseline gap-2 py-1.5 text-sm transition-colors",
+                                  "relative flex items-baseline gap-2 py-1.5 text-sm transition-colors",
                                   active ? "text-cyan" : "text-ink hover:text-cyan",
                                 )}
                               >
                                 <span className="text-[0.5rem] tracking-[0.14em] text-dim">{item.code}</span>
-                                {item.label}
+                                <span className="truncate">{item.label}</span>
+                                <NavPendingInline />
                               </Link>
                             </li>
                           )
