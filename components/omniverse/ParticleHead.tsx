@@ -4,309 +4,707 @@
 import { useEffect, useRef } from 'react';
 
 /**
- * ParticleHead — canvas-2D point-cloud HEAD ONLY (short hair, no neck, no shoulders).
+ * ParticleHead (Cosmic Eye) — canvas-2D 3D particle cosmic eye.
  * TRANSPARENT canvas (no background): the page behind it shows through.
- * It must fill the WHOLE hero (position: absolute; inset: 0), because the burst animation flies
+ * It must fill the WHOLE hero (position: absolute; inset: 0), because burst/dispersion flies
  * particles across the entire area; any smaller wrapper would clip it.
- *   headX / headY : head centre as a fraction of the canvas width / height (top-right = 0.86 / 0.37)
- *   scale         : head size multiplier (1 = about 0.24 of the canvas height per head-unit)
- *   lookAngle     : direction the FACE points, in screen degrees (0=right, 90=up, 180=left, 270=down); 210 = bottom-left
- *   lookTurn      : 0-1, how strongly the head turns toward lookAngle
+ *
+ * Props kept for OmniverseHero integration:
+ *   headX / headY : eye centre as a fraction of the canvas width / height
+ *   scale         : eye size multiplier
+ *   lookAngle     : base gaze direction in screen degrees (0=right, 90=up, 180=left, 270=down)
+ *   lookTurn      : 0-1, how strongly the gaze turns toward lookAngle
  */
 export default function ParticleHead({ className = '', headX = 0.86, headY = 0.37, scale = 1, lookAngle = 210, lookTurn = 0.8 }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
     const cv = canvasRef.current;
-        if (!cv) return;
-        const ctx = cv.getContext('2d');
-        if (!ctx) return;
-        let W = 1, H = 1, DPR = 1;
-        function resize() {
-          DPR = Math.min(window.devicePixelRatio || 1, 2);
-          W = cv.clientWidth || 1; H = cv.clientHeight || 1;
-          cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
-          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-        }
-        const ro = new ResizeObserver(resize);
-        ro.observe(cv);
-        resize();
-
-    const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-    const sm=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
-    const g=(x,y,cx,cy,sx,sy)=>Math.exp(-(((x-cx)/sx)**2+((y-cy)/sy)**2));
-    const norm=(a,b,c)=>{const l=Math.hypot(a,b,c)||1;return[a/l,b/l,c/l];};
-    function lin(k,y){ if(y<=k[0][0])return k[0][1]; const L=k.length-1; if(y>=k[L][0])return k[L][1];
-      for(let i=0;i<L;i++){ if(y<=k[i+1][0]){ const t=(y-k[i][0])/(k[i+1][0]-k[i][0]); return k[i][1]+(k[i+1][1]-k[i][1])*t; } } }
-    function prof(k,y){ let s=0; for(let j=-2;j<=2;j++) s+=lin(k,y+j*0.04); return s/5; }
-
-    // ---------- HEAD SHAPE (y: chin -1.08 … crown 1.18, face looks along +z) ----------
-    const HWk=[[-1.08,0.05],[-1.0,0.20],[-0.9,0.36],[-0.75,0.50],[-0.55,0.64],[-0.35,0.71],[-0.1,0.78],[0.15,0.82],[0.4,0.83]];
-    const DFk=[[-1.08,0.22],[-1.0,0.42],[-0.9,0.58],[-0.75,0.72],[-0.55,0.80],[-0.3,0.85],[0,0.89],[0.4,0.92]];
-    const DBk=[[-1.08,0.05],[-1.0,0.20],[-0.9,0.33],[-0.8,0.46],[-0.55,0.78],[-0.25,0.94],[0.1,1.0],[0.4,1.0]];
-    const dome=y=>Math.sqrt(Math.max(0,1-((y-0.4)/0.78)**2));
-    const HW=y=>y>0.4?0.83*dome(y):prof(HWk,y);
-    const DF=y=>y>0.4?0.92*dome(y):prof(DFk,y);
-    const DB=y=>y>0.4?1.0*dome(y):prof(DBk,y);
-    const EX=y=>y>0.3?2.1:prof([[-1.08,3.0],[-0.5,2.7],[0.3,2.1]],y);
-
-    // Facial relief (depth offsets on the front of the face)
-    function H_(x,y){
-      let h=0;
-      h+=0.12*g(x,y,0,0.0,0.05,0.22);            // nose bridge
-      h+=0.22*g(x,y,0,-0.34,0.10,0.07);          // nose tip
-      h+=0.04*g(x,y,0,-0.2,0.09,0.12);
-      h+=0.03*(g(x,y,-0.3,0.27,0.22,0.04)+g(x,y,0.3,0.27,0.22,0.04));           // brow ridge
-      h+=0.05*g(x,y,0,-0.59,0.20,0.035);         // upper lip
-      h+=0.07*g(x,y,0,-0.68,0.17,0.045);         // lower lip
-      h-=0.06*g(x,y,0,-0.625,0.22,0.010);        // mouth line
-      h-=0.03*g(x,y,0,-0.79,0.20,0.03);          // under-lip groove
-      h+=0.07*g(x,y,0,-0.93,0.18,0.10);          // chin
-      h-=0.015*g(x,y,0,-0.49,0.03,0.05);         // philtrum
-      for(const s of [-1,1]){
-        h-=0.07*g(x,y,s*0.31,0.10,0.13,0.06);    // eye sockets
-        h+=0.05*g(x,y,s*0.52,-0.15,0.15,0.12);   // cheekbones
-        h+=0.07*g(x,y,s*0.15,-0.32,0.06,0.06);   // nose wings
-        h-=0.07*g(x,y,s*0.078,-0.395,0.035,0.025); // nostrils
-        h-=0.02*g(x,y,s*0.23,-0.5,0.04,0.12);    // nasolabial folds
-        h-=0.03*g(x,y,s*0.21,-0.63,0.035,0.035); // mouth corners
-      }
-      return h;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    let W = 1, H = 1, DPR = 1;
+    function resize() {
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      W = cv.clientWidth || 1; H = cv.clientHeight || 1;
+      cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     }
-    // Brightness "paint": nose tip / lips glow, nostrils + eye sockets dark
-    function T_(x,y){
-      let t=1;
-      t+=0.6*g(x,y,0,-0.34,0.10,0.055)+0.35*g(x,y,0,-0.58,0.2,0.03)+0.4*g(x,y,0,-0.69,0.16,0.04);
-      for(const s of [-1,1]){
-        t+=0.4*g(x,y,s*0.15,-0.32,0.06,0.05);
-        t*=1-0.85*g(x,y,s*0.078,-0.395,0.04,0.025);
-        t*=1-0.5*g(x,y,s*0.31,0.10,0.14,0.06);
-      }
-      t*=1-0.6*g(x,y,0,-0.625,0.23,0.008);
-      return Math.max(0.05,t);
-    }
-    function frontZ(x,y){
-      const hw=HW(y),d=DF(y),n=EX(y);
-      const s=Math.pow(clamp(Math.abs(x)/hw,0,0.999),n/2), c2=1-s*s;
-      return d*Math.pow(c2,1/n)+H_(x,y)*sm(0.05,0.5,Math.sqrt(c2));
-    }
+    const ro = new ResizeObserver(resize);
+    ro.observe(cv);
+    resize();
+
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const sm = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const norm = (a, b, c) => { const l = Math.hypot(a, b, c) || 1; return [a / l, b / l, c / l]; };
+    const R = Math.random;
+    const TAU = Math.PI * 2;
+    const seeded = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
     // ---------- POINT STORE ----------
-    const pts=[];
-    function add(p){
-      const o0=norm(p.x+(Math.random()-0.5)*1.4,p.y+0.2+(Math.random()-0.5)*1.4,p.z+(Math.random()-0.5)*1.4), o=norm(o0[0]-0.55,o0[1]-0.30,o0[2]*0.5);
-      const d=3+Math.random()*9;
-      p.bx=o[0]*d;p.by=o[1]*d;p.bz=o[2]*d*0.2;p.dl=Math.random();
-      if(p.tone===undefined)p.tone=1;
-      p.zf=0;p.sk=Math.random();p.st=0;p.sp=0;p.ph=Math.random();
+    // col: 0 = gold/amber, 1 = blue/cyan (iris/cosmic), 2 = white/cyan-hot
+    const pts = [];
+    function add(p) {
+      const o = norm(p.x + (R() - 0.5) * 1.6, p.y + (R() - 0.5) * 1.6, p.z + (R() - 0.5) * 1.6);
+      const d = 1.8 + R() * 4.2;
+      p.bx = o[0] * d; p.by = o[1] * d; p.bz = o[2] * d;
+      p.dl = R();
+      p.zf = 0; p.sk = R(); p.st = 0; p.sp = 0; p.ph = R();
+      if (p.tone === undefined) p.tone = 1;
+      if (p.col === undefined) p.col = 0;
+      if (p.alpha === undefined) p.alpha = 1;
+      if (p.keep === undefined) p.keep = 0;
       pts.push(p);
+      return p;
     }
 
-    // Ring-grid surface (gives the mesh-like rows of dots) with normals from the grid
-    function buildSurface(ys,S){
-      const NA=S.na,G=[];
-      for(const y of ys){
-        const hw=S.hw(y),d=S.df(y),b=S.db(y),n=S.ex(y),row=[];
-        for(let i=0;i<NA;i++){
-          const ph=i/NA*Math.PI*2, sp=Math.sin(ph), cp=Math.cos(ph);
-          const x=hw*Math.sign(sp)*Math.pow(Math.abs(sp),2/n);
-          let z=(cp>=0?d:b)*Math.sign(cp)*Math.pow(Math.abs(cp),2/n)+S.zc;
-          if(S.feat&&cp>0) z+=H_(x,y)*sm(0.05,0.5,cp);
-          row.push([x,y,z,cp]);
+    // ---------- COSMIC EYE GEOMETRY (PRESERVED) ----------
+    // Eye faces +z. Sphere radius R0.
+    const R0 = 0.78;
+    const irisOuter = 0.46;
+    const irisInner = 0.145;
+
+    function spherePoint(theta, phi, rx = R0, ry = R0, rz = R0) {
+      const cp = Math.cos(phi), sp = Math.sin(phi);
+      const ct = Math.cos(theta), st = Math.sin(theta);
+      return { x: rx * cp * st, y: ry * sp, z: rz * cp * ct };
+    }
+
+    // SCLERA / EYEBALL
+    for (let j = 0; j < 72; j++) {
+      const phi = -Math.PI * 0.48 + (j / 71) * Math.PI * 0.96;
+      const cp = Math.cos(phi);
+      const count = Math.max(18, Math.floor(120 * Math.abs(cp)));
+      for (let i = 0; i < count; i++) {
+        const theta = (i / count) * TAU;
+        const p = spherePoint(theta, phi, R0, R0 * 0.96, R0);
+        const frontDist = Math.hypot(p.x, p.y);
+        const frontFacing = p.z > 0.25;
+        if (frontFacing && frontDist < irisOuter * 1.02) continue;
+        const n1 = Math.sin(theta * 8 + phi * 6) * Math.sin(phi * 12 - theta * 3);
+        const n2 = Math.cos(theta * 18 + phi * 10) * 0.4;
+        const disp = 1 + (n1 * 0.012 + n2 * 0.006);
+        const x = p.x * disp, y = p.y * disp, z = p.z * disp;
+        const nn = norm(x, y * 1.02, z);
+        const edge = sm(0.35, 0.95, frontDist);
+        const back = sm(0.3, -0.8, p.z);
+        const vein = Math.max(0, Math.sin(theta * 22 + phi * 13) * Math.sin(theta * 7 - phi * 19));
+        const tone = clamp(0.28 + edge * 0.25 + back * 0.12 + vein * 0.06, 0.18, 0.72);
+        const col = (back > 0.55 && R() < 0.25) ? 1 : 0;
+        add({ x, y, z, nx: nn[0], ny: nn[1], nz: nn[2], grp: 0, tone, col, keep: 0.35 });
+      }
+    }
+
+    // IRIS
+    for (let ring = 0; ring < 52; ring++) {
+      const t = ring / 51;
+      const r = lerp(irisInner * 0.92, irisOuter * 1.0, t);
+      const count = Math.max(24, Math.floor(40 + r * 280));
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * TAU + t * 0.35;
+        const fibre = Math.sin(a * 60 + t * 10) * 0.5 + Math.sin(a * 24 - t * 22) * 0.35 + Math.sin(a * 110 + r * 8) * 0.15;
+        const fibre2 = Math.sin(a * 42 + t * 30);
+        const rr = r + fibre * 0.008 + (R() - 0.5) * 0.006;
+        const x = Math.cos(a) * rr;
+        const y = Math.sin(a) * rr;
+        const bowl = -0.06 * (1 - sm(0.0, 1.0, t)) + 0.02 * Math.pow(t, 2);
+        const z = Math.sqrt(Math.max(0, R0 * R0 - x * x - y * y)) + bowl - 0.01;
+        const nn = norm(x * 0.7, y * 0.7, z * 1.2);
+        const innerGlow = sm(0.22, 0.0, t);
+        const outerDark = sm(0.72, 1.0, t);
+        const mid = Math.exp(-Math.pow((t - 0.45) / 0.22, 2));
+        const radialStr = 0.55 + 0.45 * Math.max(0, fibre2);
+        let tone = 0.45 + mid * 0.35 + innerGlow * 0.55 + radialStr * 0.25 - outerDark * 0.18;
+        tone *= 0.85 + 0.3 * Math.abs(Math.sin(a * 12 + t * 5));
+        let col = 1;
+        if (innerGlow > 0.35) col = 2;
+        else if (R() < 0.08 + mid * 0.08) col = 0;
+        if (outerDark > 0.5 && R() < 0.4) { col = 0; tone *= 0.75; }
+        add({ x, y, z, nx: nn[0], ny: nn[1], nz: nn[2], grp: 1, tone: clamp(tone, 0.15, 1.8), col, keep: 0.85, iris: 1, ir: t, ia: a });
+      }
+    }
+
+    // PUPIL
+    for (let ring = 0; ring < 18; ring++) {
+      const t = ring / 17;
+      const r = lerp(0.0, irisInner * 0.96, t);
+      const count = Math.max(10, Math.floor(12 + r * 140));
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * TAU + t * 0.2;
+        const rr = r + (R() - 0.5) * 0.01;
+        const x = Math.cos(a) * rr;
+        const y = Math.sin(a) * rr;
+        const z = Math.sqrt(Math.max(0, R0 * R0 - x * x - y * y)) - 0.055 - (1 - t) * 0.015;
+        const nn = norm(x * 0.4, y * 0.4, z);
+        const edge = sm(0.72, 1.0, t);
+        const tone = 0.03 + edge * 0.12 + R() * 0.02;
+        add({ x, y, z, nx: nn[0], ny: nn[1], nz: nn[2], grp: 1, tone, col: 1, keep: 0.95, pupil: 1 });
+      }
+    }
+
+    // LUMINOUS INNER RING
+    for (let i = 0; i < 160; i++) {
+      const a = (i / 160) * TAU;
+      const wob = Math.sin(a * 18) * 0.004 + (R() - 0.5) * 0.006;
+      const r = irisInner * (0.98 + wob);
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      const z = Math.sqrt(Math.max(0, R0 * R0 - x * x - y * y)) - 0.015;
+      const nn = norm(x, y, z);
+      add({ x, y, z, nx: nn[0], ny: nn[1], nz: nn[2], grp: 1, tone: 1.5 + R() * 0.5, col: 2, keep: 0.9, ring: 1 });
+    }
+
+    // IRIS OUTER LIMBAL RING
+    for (let i = 0; i < 220; i++) {
+      const a = (i / 220) * TAU;
+      const r = irisOuter * (0.98 + (R() - 0.5) * 0.015);
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      const z = Math.sqrt(Math.max(0, R0 * R0 - Math.min(x * x + y * y, R0 * R0 * 0.99))) - 0.005;
+      const nn = norm(x, y, z);
+      const gold = R() < 0.45;
+      add({ x, y, z, nx: nn[0], ny: nn[1], nz: nn[2], grp: 1, tone: 0.75 + R() * 0.35, col: gold ? 0 : 1, keep: 0.8 });
+    }
+
+    // CORNEA SPECULAR HIGHLIGHTS
+    for (let i = 0; i < 60; i++) {
+      const a = R() * TAU;
+      const rr = Math.sqrt(R()) * 0.09;
+      const x = -0.16 + Math.cos(a) * rr;
+      const y = 0.18 + Math.sin(a) * rr * 0.7;
+      const z = Math.sqrt(Math.max(0, R0 * R0 - x * x - y * y)) + 0.01;
+      add({ x, y, z, nx: -0.2, ny: 0.25, nz: 1, grp: 1, tone: 1.8 + R() * 0.8, col: 2, keep: 0.9 });
+    }
+    for (let i = 0; i < 28; i++) {
+      const a = R() * TAU;
+      const rr = Math.sqrt(R()) * 0.035;
+      const x = 0.12 + Math.cos(a) * rr;
+      const y = -0.1 + Math.sin(a) * rr;
+      const z = Math.sqrt(Math.max(0, R0 * R0 - x * x - y * y)) + 0.008;
+      add({ x, y, z, nx: 0.15, ny: -0.12, nz: 1, grp: 1, tone: 1.2 + R() * 0.5, col: 2, keep: 0.9 });
+    }
+
+    // ---------- BACKWARD COSMIC STRUCTURE (asymmetrical, multidimensional) ----------
+    // No circular/spherical shell. The eye is the forward node; the structure extends behind it into depth (-z).
+    function addPath(points, opts) {
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        const t = points.length > 1 ? i / (points.length - 1) : 0;
+        const n = norm(p.x, p.y, p.z - 0.5);
+        const tone = (opts.toneBase || 0.5) * (0.65 + 0.45 * Math.abs(Math.sin(t * Math.PI * (opts.waves || 2) + (opts.phase || 0))));
+        const col = opts.colorFn ? opts.colorFn(i, t, p) : (opts.col || 0);
+        add({
+          x: p.x, y: p.y, z: p.z,
+          nx: n[0], ny: n[1], nz: n[2],
+          grp: opts.grp ?? 2,
+          tone,
+          col,
+          keep: opts.keep ?? 0.04,
+          filament: 1,
+          ft: t,
+          fph: opts.phase || 0,
+          flow: opts.flow ?? 0.12,
+          back: 1,
+          depth: p.depth ?? (-p.z),
+          pulseSeed: opts.pulseSeed || 0,
+        });
+      }
+    }
+
+    function makeBranch(origin, dir, len, steps, spread, phase, depthBias, colBias) {
+      const pts = [];
+      let x = origin.x, y = origin.y, z = origin.z;
+      let dx = dir.x, dy = dir.y, dz = dir.z;
+      for (let i = 0; i < steps; i++) {
+        const t = i / Math.max(1, steps - 1);
+        const wob = Math.sin(t * 5.5 + phase) * spread;
+        const wob2 = Math.cos(t * 7.2 + phase * 1.3) * spread * 0.7;
+        const wob3 = Math.sin(t * 11.0 + phase * 0.6) * spread * 0.35;
+        x += dx * (len / steps) + wob * 0.02;
+        y += dy * (len / steps) + wob2 * 0.02;
+        z += dz * (len / steps) - Math.abs(depthBias) * (len / steps) * 0.35;
+        dx += (seeded(i * 13 + phase * 10) - 0.5) * 0.08;
+        dy += (seeded(i * 17 + phase * 10) - 0.5) * 0.08;
+        dz += (-0.06 + (seeded(i * 19 + phase * 10) - 0.5) * 0.03);
+        const dl = Math.hypot(dx, dy, dz) || 1;
+        dx /= dl; dy /= dl; dz /= dl;
+        pts.push({ x: x + wob3 * 0.03, y: y + wob * 0.02, z: z, depth: -z });
+      }
+      addPath(pts, {
+        grp: 2,
+        toneBase: 0.34 + (1 - Math.min(1, Math.abs(depthBias))) * 0.22,
+        phase,
+        waves: 3,
+        flow: 0.08 + seeded(phase * 7) * 0.12,
+        keep: 0.03,
+        pulseSeed: phase * 0.37,
+        colorFn: (i, t) => {
+          const r = seeded(i * 31 + phase * 19);
+          if (r < 0.10 + colBias * 0.1) return 1;
+          if (r > 0.94) return 2;
+          return 0;
         }
-        G.push(row);
-      }
-      for(let j=0;j<ys.length;j++){
-        const y=ys[j], circ=Math.PI*(S.hw(y)+(S.df(y)+S.db(y))/2);
-        const stride=Math.max(1,Math.round(NA*S.sp/Math.max(circ,0.05)));
-        const j0=Math.max(0,j-1), j1=Math.min(ys.length-1,j+1);
-        for(let i=0;i<NA;i++){
-          if((i+j*7)%stride!==0) continue;
-          const P=G[j][i], A=G[j][(i+1)%NA], B=G[j][(i+NA-1)%NA], U=G[j1][i], D=G[j0][i];
-          const tu=[A[0]-B[0],A[1]-B[1],A[2]-B[2]], tv=[U[0]-D[0],U[1]-D[1],U[2]-D[2]];
-          let n=[tu[1]*tv[2]-tu[2]*tv[1],tu[2]*tv[0]-tu[0]*tv[2],tu[0]*tv[1]-tu[1]*tv[0]];
-          if(Math.hypot(n[0],n[1],n[2])<1e-7) n=[P[0],P[1]-0.3,P[2]-S.zc];
-          n=norm(n[0],n[1],n[2]);
-          const jit=0.003;
-          let px=P[0],py=P[1],pz=P[2],tn=S.feat&&P[3]>0.3?T_(P[0],P[1]):S.tone;
-          if(S.hair&&py>S.hair(P[3])){ // hair: lift the scalp layer outward, streaky brightness
-            const th=0.02+0.05*Math.pow(Math.random(),1.3)+0.05*sm(0.5,1.1,py)*Math.random();
-            px+=n[0]*th;py+=n[1]*th;pz+=n[2]*th;
-            tn=0.4+0.9*Math.abs(Math.sin(Math.atan2(P[0],P[2]-S.zc)*28+P[1]*6));
-          }
-          if(S.fade){const fd=S.fade(P[1]); if(fd<0.03) continue; tn*=fd;}
-          add({x:px+(Math.random()-.5)*jit,y:py+(Math.random()-.5)*jit,z:pz+(Math.random()-.5)*jit,
-               nx:n[0],ny:n[1],nz:n[2],grp:S.grp,tone:tn});
-        }
-      }
+      });
+      return pts;
     }
 
-    const hairY=cp=>cp>=0?0.30+0.36*sm(0.05,0.9,cp):0.30-0.85*sm(0,0.7,-cp);
-    // ring heights spaced by equal arc length (uniform mesh, no seams)
-    function ringYs(y0,y1,step,rf){ const out=[y0]; const dy=0.002; let pr=rf(y0),acc=0;
-      for(let y=y0+dy;y<=y1;y+=dy){ const r=rf(y); acc+=Math.hypot(dy,r-pr); pr=r; if(acc>=step){out.push(y);acc=0;} }
-      out.push(y1-0.001); return out; }
-    const headYs=ringYs(-1.08,1.178,0.0175,HW);
-    buildSurface(headYs,{na:230,sp:0.027,hair:hairY,hw:HW,df:DF,db:DB,ex:EX,zc:0,feat:true,grp:0,tone:1});
-
-    // ---------- DETAIL CURVES (thin, evenly spaced lines) ----------
-    function dotF(x,y,dz,tone,gz){
-      const e=0.01,hx=(H_(x+e,y)-H_(x-e,y))/(2*e),hy=(H_(x,y+e)-H_(x,y-e))/(2*e);
-      const n=norm(x/HW(y)*0.9-hx*0.6,-hy*0.6,1);
-      add({x,y,z:frontZ(x,y)+dz,nx:n[0],ny:n[1],nz:n[2],grp:0,tone,gz:gz?1:0});
-    }
-    const R=Math.random;
-    const lerpN=(n,f)=>{for(let k=0;k<n;k++)f(n>1?k/(n-1):0,k);};
-    for(const s of [-1,1]){
-      const ex=s*0.31, ey=0.10, rx=0.125;
-      const up=u=>ey+0.055*Math.pow(Math.max(0,1-u*u),0.7)+0.015*u*s;
-      const lo=u=>ey-0.032*Math.pow(Math.max(0,1-u*u),0.8)+0.015*u*s;
-      lerpN(44,t=>{const u=-1+2*t;dotF(ex+u*rx,up(u),0.014,1.9);});                         // upper lid
-      lerpN(34,t=>{const u=-1+2*t;dotF(ex+u*rx,lo(u),0.012,1.3);});                          // lower lid
-      lerpN(30,t=>{const u=-0.85+1.7*t;dotF(ex+u*rx*1.05,up(u)+0.04,0.01,0.95);});          // lid crease
-      lerpN(26,t=>{const u=-0.7+1.4*t;dotF(ex+u*rx,lo(u)-0.05-0.012*(1-u*u),0.008,0.8);});  // under-eye line
-      dotF(ex-s*rx*1.02,ey-0.004,0.012,1.7); dotF(ex-s*rx*0.92,ey+0.002,0.012,1.5);          // tear duct
-      const irisRing=(r,n,tone)=>lerpN(n,t=>{const a=t*6.2832,x=ex+Math.cos(a)*r,y=ey+0.004+Math.sin(a)*r,u=(x-ex)/rx;
-        if(y>up(u)-0.006||y<lo(u)+0.004)return; dotF(x,y,0.022,tone,true);});
-      irisRing(0.05,52,1.7); irisRing(0.043,44,1.1); irisRing(0.035,34,0.9); irisRing(0.027,24,0.8);
-      lerpN(3,t=>dotF(ex+0.016+t*0.008,ey+0.022+(t%2)*0.004,0.026,2.6,true));               // catchlight
-      for(let k=0;k<40;k++){ const x=ex+(R()*2-1)*rx*0.95,u=(x-ex)/rx,y=lo(u)+R()*(up(u)-lo(u));
-        if(Math.hypot(x-ex,y-ey)<0.054)continue; dotF(x,y,0.008,0.6); }                      // sclera
-      for(const off of [0,0.018]) lerpN(44,t=>dotF(s*(0.11+t*0.45),0.28+off+0.065*Math.sin(t*2.4),0.03,1.2)); // brow
-      lerpN(26,t=>{const a=t*6.2832;dotF(s*0.078+Math.cos(a)*0.036,-0.395+Math.sin(a)*0.02,0.01,1.5);});     // nostril rim
-      lerpN(34,t=>dotF(s*(0.165-0.065*t),-0.31-0.095*Math.sin(t*1.57),0.02,1.5));                            // nose wing
-      lerpN(26,t=>dotF(s*(0.075+0.04*t),0.12-0.4*t,0.015,0.9));                                              // nose bridge side
-      lerpN(32,t=>dotF(s*(0.15+0.10*t),-0.34-0.26*t,0.012,0.9));                                             // nasolabial fold
-      lerpN(8,t=>dotF(s*0.026,-0.43-0.11*t,0.012,1.0));                                                      // philtrum
-    }
-    lerpN(76,t=>{const u=-1+2*t,x=u*0.2;dotF(x,-0.625+0.02*u*u,0.012,1.9);});                                     // mouth line
-    lerpN(66,t=>{const u=-1+2*t,x=u*0.2;dotF(x,-0.585+0.032*Math.sqrt(1-u*u)-0.014*Math.exp(-((x/0.035)**2)),0.014,1.4);}); // upper lip edge
-    lerpN(60,t=>{const u=-1+2*t,x=u*0.17;dotF(x,-0.66-0.05*Math.sqrt(1-u*u),0.016,1.3);});                         // lower lip edge
-    lerpN(24,t=>{const a=t*Math.PI;dotF(Math.cos(a)*0.06,-0.37-0.01*Math.sin(a),0.03,1.4);});                     // nose base
-    lerpN(30,t=>{const u=-1+2*t;dotF(u*0.14,-0.79+0.015*u*u,0.01,0.8);});                                         // under-lip groove
-
-    // ears: helix, inner fold, concha + soft fill
-    for(const s of [-1,1]){
-      const cx=s*0.81, cy=-0.08, cz=-0.12;
-      const ep=(u,v,out,tone)=>{const n=norm(s,v*0.8,u*0.8);add({x:cx+s*out,y:cy+v,z:cz+u-v*0.12,nx:n[0],ny:n[1],nz:n[2],grp:0,tone});};
-      lerpN(110,t=>{const a=t*6.2832;ep(Math.cos(a)*0.12,Math.sin(a)*0.27,0.065,1.4);});
-      lerpN(80,t=>{const a=0.4+t*5.2;ep(Math.cos(a)*0.075,0.03+Math.sin(a)*0.18,0.05,1.0);});
-      lerpN(46,t=>{const a=t*6.2832;ep(Math.cos(a)*0.04,0.04+Math.sin(a)*0.07,0.025,0.9);});
-      for(let i=0;i<260;i++){const a=R()*6.283,r=Math.sqrt(R());ep(Math.cos(a)*r*0.12,Math.sin(a)*r*0.27,0.015+0.05*Math.pow(r,3),0.55+1.0*Math.pow(r,3));}
+    // Irregular anchor fragments behind the eye (incomplete, NOT a halo/ring)
+    for (let k = 0; k < 90; k++) {
+      const a = (k / 90) * TAU;
+      const skip = (Math.sin(a * 3.7) * 0.5 + 0.5);
+      if (skip > 0.72) continue;
+      const r = 0.72 + 0.12 * Math.sin(a * 5.3 + 0.4) + 0.06 * Math.sin(a * 13.0);
+      const x = Math.cos(a) * r * (1.0 + 0.15 * Math.sin(a * 2.1));
+      const y = Math.sin(a) * r * (0.85 + 0.2 * Math.cos(a * 1.7));
+      const z = -0.62 - 0.18 * Math.abs(Math.sin(a * 2.6)) - 0.08 * Math.sin(a * 9.0);
+      if (Math.hypot(x, y) < 0.35) continue;
+      const n = norm(x, y, z);
+      add({ x, y, z, nx: n[0], ny: n[1], nz: n[2], grp: 2, tone: 0.28 + 0.18 * Math.sin(a * 4.0), col: (k % 9 === 0 ? 1 : 0), keep: 0.10, filament: 1, ft: 0, fph: a, back: 1, depth: -z, flow: 0.06, pulseSeed: a });
     }
 
-    // hair strands: flow down from the crown over the skull, lifting away from the scalp
-    function hairNrm(x,y,z){ if(y>0.4) return norm(x/0.689,(y-0.4)/0.6084,z/(z>=0?0.8464:1.0));
-      const hw=HW(y),dd=z>=0?DF(y):DB(y); return norm(x/(hw*hw),0.08,z/(dd*dd)); }
-    for(let k=0;k<430;k++){
-      let ph=R()*6.2832, y=0.5+0.67*Math.pow(R(),0.8); const drift=(R()-0.5)*0.02+0.008, len=0.04*(0.8+0.5*R());
-      for(let st=0;st<28;st++){
-        y-=0.032; ph+=drift; const cp=Math.cos(ph),sp=Math.sin(ph);
-        if(y<hairY(cp)) break;
-        const hw=HW(y),n=EX(y),d=cp>=0?DF(y):DB(y);
-        const x=hw*Math.sign(sp)*Math.pow(Math.abs(sp),2/n), z=d*Math.sign(cp)*Math.pow(Math.abs(cp),2/n);
-        const nv=hairNrm(x,y,z), th=0.05+0.10*(st/28)+0.03*R();
-        add({x:x+nv[0]*th,y:y+nv[1]*th,z:z+nv[2]*th,nx:nv[0],ny:nv[1],nz:nv[2],grp:0,tone:0.7+0.9*Math.abs(Math.sin(ph*28+k))});
+    // Primary backward trunks (asymmetrical count/length/angle)
+    const trunkDefs = [
+      { ox: 0.10, oy: 0.18, oz: -0.72, dx: 0.18, dy: 0.22, dz: -0.96, len: 3.8, steps: 90, spread: 0.22, phase: 0.2, depthBias: 1.0, colBias: 0.1 },
+      { ox: -0.22, oy: -0.05, oz: -0.74, dx: -0.34, dy: -0.08, dz: -0.94, len: 3.2, steps: 82, spread: 0.26, phase: 1.1, depthBias: 0.9, colBias: 0.2 },
+      { ox: 0.28, oy: -0.18, oz: -0.68, dx: 0.52, dy: -0.28, dz: -0.80, len: 2.4, steps: 68, spread: 0.30, phase: 2.3, depthBias: 0.7, colBias: 0.0 },
+      { ox: -0.05, oy: -0.32, oz: -0.70, dx: -0.10, dy: -0.55, dz: -0.83, len: 2.8, steps: 74, spread: 0.24, phase: 3.4, depthBias: 0.8, colBias: 0.15 },
+      { ox: 0.35, oy: 0.06, oz: -0.66, dx: 0.72, dy: 0.10, dz: -0.68, len: 2.0, steps: 58, spread: 0.28, phase: 4.2, depthBias: 0.6, colBias: 0.0 },
+      { ox: -0.34, oy: 0.22, oz: -0.68, dx: -0.66, dy: 0.36, dz: -0.66, len: 2.6, steps: 70, spread: 0.25, phase: 5.1, depthBias: 0.75, colBias: 0.25 },
+      { ox: 0.02, oy: 0.34, oz: -0.70, dx: 0.06, dy: 0.62, dz: -0.78, len: 1.9, steps: 54, spread: 0.20, phase: 6.0, depthBias: 0.6, colBias: 0.05 },
+      { ox: -0.12, oy: 0.10, oz: -0.78, dx: -0.12, dy: 0.12, dz: -0.99, len: 4.6, steps: 100, spread: 0.18, phase: 7.2, depthBias: 1.1, colBias: 0.18 },
+      { ox: 0.18, oy: -0.28, oz: -0.72, dx: 0.28, dy: -0.48, dz: -0.83, len: 2.2, steps: 60, spread: 0.27, phase: 8.1, depthBias: 0.7, colBias: 0.08 },
+    ];
+
+    const trunkPoints = [];
+    for (let ti = 0; ti < trunkDefs.length; ti++) {
+      const d = trunkDefs[ti];
+      const o = { x: d.ox, y: d.oy, z: d.oz };
+      const dir = norm(d.dx, d.dy, d.dz);
+      const pts = makeBranch(o, { x: dir[0], y: dir[1], z: dir[2] }, d.len, d.steps, d.spread, d.phase, d.depthBias, d.colBias);
+      trunkPoints.push(pts);
+    }
+
+    // Secondary branches sprouting from trunks (unequal, fractal-like)
+    for (let ti = 0; ti < trunkPoints.length; ti++) {
+      const pts = trunkPoints[ti];
+      const branchCount = 2 + (ti % 3);
+      for (let b = 0; b < branchCount; b++) {
+        const idx = Math.floor((0.25 + 0.55 * seeded(ti * 20 + b * 7)) * (pts.length - 1));
+        const base = pts[Math.max(0, Math.min(pts.length - 1, idx))];
+        const prev = pts[Math.max(0, idx - 1)];
+        const ddx = base.x - prev.x, ddy = base.y - prev.y, ddz = base.z - prev.z;
+        const dl = Math.hypot(ddx, ddy, ddz) || 1;
+        const nx = ddx / dl, ny = ddy / dl, nz = ddz / dl;
+        const sx = (seeded(ti * 40 + b * 11) - 0.5) * 1.4;
+        const sy = (seeded(ti * 40 + b * 13) - 0.5) * 1.2;
+        const sz = -0.35 - seeded(ti * 40 + b * 17) * 0.8;
+        const dir = norm(nx * 0.4 + sx, ny * 0.4 + sy, nz * 0.5 + sz);
+        const len = 0.8 + seeded(ti * 50 + b * 19) * 1.8;
+        const steps = Math.floor(28 + len * 18);
+        makeBranch(base, { x: dir[0], y: dir[1], z: dir[2] }, len, steps, 0.18 + seeded(ti + b) * 0.16, ti * 10 + b * 2.7 + 0.5, 0.5, b % 2 === 0 ? 0.15 : 0.0);
       }
     }
 
-    // ---------- DISSOLVING BACK: mark points that stream away ----------
-    for(const p of pts){
-      const zl=p.grp===0?p.z:p.z+0.12;
-      p.zf=clamp((-zl-0.05)/0.7,0,1)*(p.grp===0?1:sm(-3,-1.0,p.y)*0.6);
-      if(p.zf>0.12 && R()<p.zf*0.38){p.st=1;p.sp=0.05+R()*0.11;}
+    // Tertiary fine tendrils (wispy extensions, some very far)
+    for (let k = 0; k < 26; k++) {
+      const a = seeded(k * 3.1) * TAU;
+      const rad = 0.55 + seeded(k * 5.7) * 0.55;
+      const ox = Math.cos(a) * rad * (0.8 + seeded(k * 2.3) * 0.6);
+      const oy = Math.sin(a) * rad * 0.7 * (seeded(k * 4.9) - 0.2);
+      const oz = -0.75 - seeded(k * 6.3) * 0.6;
+      const dir = norm(ox * 0.35 + (seeded(k * 9.1) - 0.5) * 0.8, oy * 0.35 + (seeded(k * 8.2) - 0.5) * 0.7, -0.8 - seeded(k * 7.4));
+      const len = 0.9 + seeded(k * 11.2) * 2.6;
+      const steps = Math.floor(24 + len * 16);
+      makeBranch({ x: ox, y: oy, z: oz }, { x: dir[0], y: dir[1], z: dir[2] }, len, steps, 0.14 + seeded(k * 13.0) * 0.18, k * 1.9, 0.5, k % 4 === 0 ? 0.3 : 0.05);
+    }
+
+    // Backward-flowing particle field (depth layers, not a sphere)
+    for (let i = 0; i < 1200; i++) {
+      const t = seeded(i * 1.7);
+      const depth = 0.7 + Math.pow(t, 0.75) * 4.2;
+      const spreadX = 0.35 + depth * (0.28 + 0.18 * Math.sin(depth * 1.3 + 0.4)) + 0.25 * seeded(i * 2.9);
+      const spreadY = 0.28 + depth * (0.22 + 0.14 * Math.cos(depth * 1.1 + 1.2)) + 0.20 * seeded(i * 3.7);
+      const ax = (seeded(i * 5.3) * 2 - 1);
+      const ay = (seeded(i * 7.1) * 2 - 1);
+      const biasX = 0.18 + 0.12 * Math.sin(depth * 0.7);
+      const biasY = -0.08 + 0.06 * Math.cos(depth * 0.5);
+      const x = ax * spreadX + biasX;
+      const y = ay * spreadY + biasY;
+      const z = -depth + (seeded(i * 9.9) - 0.5) * 0.25;
+      if (z > -0.45 && Math.hypot(x, y) < 0.95) continue;
+      const densityFade = sm(5.2, 1.2, depth);
+      if (seeded(i * 11.3) > 0.35 + densityFade * 0.75) continue;
+      const n = norm(x, y, z - 0.3);
+      const tone = (0.10 + 0.28 * densityFade) * (0.6 + 0.4 * seeded(i * 13.7));
+      const rcol = seeded(i * 17.9);
+      const col = rcol < 0.18 ? 1 : (rcol > 0.94 ? 2 : 0);
+      add({ x, y, z, nx: n[0], ny: n[1], nz: n[2], grp: 3, tone, col, keep: 0.01, cloud: 1, back: 1, depth: depth, flow: 0.05 + seeded(i * 15.1) * 0.16, flowPh: seeded(i * 21.3) });
+    }
+
+    // Deep distant fragments (very far, faint, asymmetrical)
+    for (let i = 0; i < 260; i++) {
+      const depth = 3.5 + seeded(i * 2.2) * 4.5;
+      const side = seeded(i * 3.4) > 0.45 ? 1 : -1;
+      const x = side * (0.3 + seeded(i * 4.8) * depth * 0.35) + (seeded(i * 5.6) - 0.5) * 0.8;
+      const y = (seeded(i * 6.2) - 0.5) * (0.6 + depth * 0.25);
+      const z = -depth;
+      const col = seeded(i * 8.4) < 0.25 ? 1 : 0;
+      add({ x, y, z, nx: 0, ny: 0, nz: 1, grp: 4, tone: 0.05 + 0.08 * seeded(i * 9.1), col, keep: 0.0, dust: 1, back: 1, depth, flow: 0.03 + seeded(i * 10.5) * 0.05, flowPh: seeded(i * 12.7) });
+    }
+
+
+    // ---------- DISSOLVING / STREAMING ----------
+    for (const p of pts) {
+      const depth = p.depth || (p.grp === 1 ? (p.z - 0.2) : Math.max(0, -p.z));
+      p.zf = clamp((depth - 0.2) / 2.2, 0, 1);
+      if (p.grp === 0) p.zf *= 0.20; // sclera mostly stable
+      if (p.grp === 1) p.zf *= 0.05; // eye stays recognisable
+      if (p.grp === 2) p.zf *= 0.55;
+      if (p.grp === 3) p.zf *= 0.75;
+      if (p.grp === 4) p.zf *= 0.85;
+      p.zf *= (1 - (p.keep || 0) * 0.9);
+      if (p.zf > 0.10 && R() < p.zf * 0.28 && p.grp >= 2) {
+        p.st = 1; p.sp = 0.03 + R() * 0.10;
+      }
+      if (!p.st && p.grp >= 3 && R() < 0.18) { p.st = 1; p.sp = 0.015 + R() * 0.05; p.zf = Math.max(p.zf, 0.12); }
     }
 
     // ---------- RENDER STATE ----------
-    const NB=16, buckets=[];
-    for(let i=0;i<NB;i++) buckets.push({x:new Float32Array(pts.length*2),y:new Float32Array(pts.length*2),s:new Float32Array(pts.length*2),n:0});
+    const NB = 16;
+    function makeBuckets(n) {
+      const arr = [];
+      for (let i = 0; i < NB; i++) arr.push({ x: new Float32Array(n), y: new Float32Array(n), s: new Float32Array(n), n: 0 });
+      return arr;
+    }
+    const maxN = pts.length * 3;
+    const goldBuckets = makeBuckets(maxN);
+    const blueBuckets = makeBuckets(maxN);
+    const hotBuckets = makeBuckets(maxN);
 
-    let mx=0,my=0,tx=0,ty=0;
-    const onMove=(e)=>{const r=cv.getBoundingClientRect();tx=clamp(((e.clientX-r.left)/r.width-0.5)*2,-1.5,1.5);ty=clamp(((e.clientY-r.top)/r.height-0.5)*2,-1.5,1.5);};
-    window.addEventListener('pointermove',onMove);
-    const CY=10.5; let origin=0;
-    const onDown=(e)=>{ // click near the head = burst now
-          const r=cv.getBoundingClientRect(), S0=Math.min(r.height*0.24,r.width*0.2)*scale;
-          const dx=e.clientX-(r.left+r.width*headX), dy=e.clientY-(r.top+r.height*headY);
-          if(Math.hypot(dx,dy)<S0*1.6) origin=performance.now()/1000-4;
-        };
-    window.addEventListener('pointerdown',onDown);
-    const eo=x=>1-Math.pow(1-x,3), eio=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
-    function burstAmt(ph){ if(ph<4)return 0; if(ph<5.2)return eo((ph-4)/1.2); if(ph<6.4)return 1; if(ph<9)return 1-eio((ph-6.4)/2.6); return 0; }
+    let mx = 0, my = 0, tx = 0, ty = 0;
+    const onMove = (e) => {
+      const r = cv.getBoundingClientRect();
+      tx = clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1.5, 1.5);
+      ty = clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1.5, 1.5);
+    };
+    window.addEventListener('pointermove', onMove);
 
-    // look direction: angle in screen space (0=right, 90=up, 180=left, 270=down). 210 = down-left. lookTurn = how strongly the face turns toward it (0-1)
-      const _la=lookAngle*Math.PI/180, _kx=lookTurn*Math.cos(_la), _ky=lookTurn*Math.sin(_la);
-      const baseTilt=Math.asin(clamp(-_ky,-0.9,0.9)), baseYaw=Math.asin(clamp(_kx/Math.cos(baseTilt),-0.95,0.95));
-      let raf=0, visible=true;
-      function frame(ms){
-        if(!visible){raf=0;return;}
-      const t=ms/1000; mx+=(tx-mx)*0.05; my+=(ty-my)*0.05;
-      ctx.globalCompositeOperation='source-over';
-      ctx.clearRect(0,0,W,H);
-      const cx=W*headX, cy=H*headY, S=Math.min(H*0.24,W*0.2)*scale, D=6, sc=Math.max(0.6,H/900)*(0.6+0.4*scale);
-      const E=burstAmt((((t-origin)%CY)+CY)%CY);
-      const yawH=baseYaw+Math.sin(t*0.35)*0.07+mx*0.28, yawB=yawH*0.42, tilt=baseTilt+my*0.10+Math.sin(t*0.5)*0.02;
-      const cH=Math.cos(yawH),sH=Math.sin(yawH),cB=Math.cos(yawB),sB=Math.sin(yawB),ct=Math.cos(tilt),st=Math.sin(tilt);
-      const L=[-0.55,0.45,0.70];
-      for(const b of buckets) b.n=0;
+    const CY = 10.5; let origin = 0;
+    const onDown = (e) => {
+      const r = cv.getBoundingClientRect();
+      const S0 = Math.min(r.height * 0.33, r.width * 0.28) * scale;
+      const ccx = r.left + r.width * headX + S0 * 0.04;
+      const ccy = r.top + r.height * headY + S0 * 0.03;
+      const dx = e.clientX - ccx, dy = e.clientY - ccy;
+      if (Math.hypot(dx, dy) < S0 * 1.8) origin = performance.now() / 1000 - 4;
+    };
+    window.addEventListener('pointerdown', onDown);
 
-      for(const p of pts){
-        if(p.zf>0&&p.sk<p.zf*0.5) { if(!p.st) continue; }
-        let x=p.x,y=p.y,z=p.z,nx=p.nx,ny=p.ny,nz=p.nz;
-        if(p.gz){x+=mx*0.016;y-=my*0.009;}
-        let q=Math.max(0,Math.min(1,E*1.5-p.dl*0.5)); q=q*q*(3-2*q);
-        if(q>0){
-          x+=p.bx*q; y+=p.by*q; z+=p.bz*q;
-          const sw=q*(1-q)*2.4, cs=Math.cos(sw), sn=Math.sin(sw);
-          const xs=x*cs+z*sn; z=-x*sn+z*cs; x=xs;
+    const eo = x => 1 - Math.pow(1 - x, 3);
+    const eio = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    function burstAmt(ph) {
+      if (ph < 4) return 0;
+      if (ph < 5.2) return eo((ph - 4) / 1.2);
+      if (ph < 6.4) return 1;
+      if (ph < 9) return 1 - eio((ph - 6.4) / 2.6);
+      return 0;
+    }
+
+    // look direction
+    const _la = lookAngle * Math.PI / 180;
+    const _kx = lookTurn * Math.cos(_la);
+    const _ky = lookTurn * Math.sin(_la);
+    const baseTilt = Math.asin(clamp(-_ky * 0.35, -0.55, 0.55));
+    const baseYaw = Math.asin(clamp(_kx * 0.45, -0.7, 0.7));
+
+    function push(buckets, sx, sy, ss, b) {
+      const bi = Math.max(0, Math.min(NB - 1, (b * NB * 0.62) | 0));
+      const bk = buckets[bi];
+      const n = bk.n;
+      if (n >= bk.x.length) return;
+      bk.x[n] = sx; bk.y[n] = sy; bk.s[n] = ss; bk.n = n + 1;
+    }
+
+    let raf = 0, visible = true;
+
+    function frame(ms) {
+      if (!visible) { raf = 0; return; }
+      const t = ms / 1000;
+      mx += (tx - mx) * 0.05; my += (ty - my) * 0.05;
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, W, H);
+
+      const S = Math.min(H * 0.33, W * 0.28) * scale;
+      const cx = W * headX + S * 0.04;
+      const cy = H * headY + S * 0.03;
+      const D = 6.0;
+      const sc = Math.max(0.6, H / 900) * (0.55 + 0.5 * scale);
+
+      const E = burstAmt((((t - origin) % CY) + CY) % CY);
+      const burstGlow = E * E;
+
+      // Eye gaze
+      const gazeYaw = baseYaw + Math.sin(t * 0.45) * 0.10 + Math.sin(t * 0.17 + 1.2) * 0.06 + mx * 0.18;
+      const gazePitch = baseTilt + Math.cos(t * 0.38) * 0.06 + Math.sin(t * 0.21) * 0.03 + my * 0.12;
+      const yaw = gazeYaw * 0.55 + Math.sin(t * 0.25) * 0.04;
+      const tilt = gazePitch * 0.55 + Math.cos(t * 0.22) * 0.02;
+      const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+      const ctilt = Math.cos(tilt), stilt = Math.sin(tilt);
+
+      const irisShiftX = clamp(gazeYaw * 0.09 + mx * 0.025, -0.12, 0.12);
+      const irisShiftY = clamp(-gazePitch * 0.08 - my * 0.02, -0.10, 0.10);
+
+      const breathe = 1 + Math.sin(t * 1.6) * 0.012 + Math.sin(t * 0.7 + 0.5) * 0.006;
+      const pulse = breathe + burstGlow * 0.08;
+      const irisPulse = 0.9 + 0.18 * Math.sin(t * 1.3) + 0.08 * Math.sin(t * 3.7 + 0.4);
+      const energyPulse = 0.85 + 0.2 * Math.sin(t * 0.9) + 0.1 * Math.sin(t * 2.3 + 1.0);
+
+      const L = [-0.45, 0.50, 0.78];
+      const L2 = [0.55, -0.2, 0.45];
+
+      for (const b of goldBuckets) b.n = 0;
+      for (const b of blueBuckets) b.n = 0;
+      for (const b of hotBuckets) b.n = 0;
+
+      for (const p of pts) {
+        if (p.zf > 0 && p.sk < p.zf * 0.5 && !p.st) continue;
+
+        let x = p.x, y = p.y, z = p.z;
+        let nx = p.nx, ny = p.ny, nz = p.nz;
+
+        // Iris/pupil follow gaze
+        if (p.iris || p.pupil || p.ring) {
+          x += irisShiftX;
+          y += irisShiftY;
+          const rr = Math.sqrt(x * x + y * y);
+          const maxR = R0 * 0.995;
+          if (rr > maxR) { x *= maxR / rr; y *= maxR / rr; }
+          z = Math.sqrt(Math.max(0.05, R0 * R0 - x * x - y * y)) + (p.pupil ? -0.06 : (p.ring ? -0.015 : -0.01));
+          nx = x * 0.7; ny = y * 0.7; nz = z * 1.2;
+          const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
         }
-        let c1,s1;
-        if(p.grp===0){
-          const yy=y+0.7, zz=z+0.1; const y2=yy*ct-zz*st, z2=yy*st+zz*ct; y=y2-0.7; z=z2-0.1;
-          const ny2=ny*ct-nz*st, nz2=ny*st+nz*ct; ny=ny2; nz=nz2; c1=cH;s1=sH;
-        } else {c1=cB;s1=sB;}
-        const x3=x*c1+z*s1, z3=-x*s1+z*c1; x=x3; z=z3;
-        const nx3=nx*c1+nz*s1, nz3=-nx*s1+nz*c1; nx=nx3; nz=nz3;
-        const k=D/Math.max(1.5,D-z), sx=cx+x*S*k, sy=cy-y*S*k;
-        const diff=Math.max(0,nx*L[0]+ny*L[1]+nz*L[2]);
-        const rim=Math.pow(1-Math.min(1,Math.abs(nz)),3);
-        let b=(0.15+0.70*diff+0.85*rim)*(nz>=0?1:0.22)*p.tone;
-        b*=0.8+0.2*clamp((z+1.2)/2.4,0,1);
-        b=b*(1+1.8*q)+0.3*q; b=Math.min(b,2.2);
-        if(!(p.zf>0&&p.sk<p.zf*0.5)&&b>0.035){
-          const bi=Math.max(0,Math.min(NB-1,(b*NB*0.55)|0)), bk=buckets[bi];
-          bk.x[bk.n]=sx; bk.y[bk.n]=sy; bk.s[bk.n]=Math.min(k,1.4)*(1+0.9*q); bk.n++;
+
+        // Backward structure motion: flow away from eye into depth, organic drift
+        if (p.back && p.grp >= 2) {
+          const flow = (p.flow || 0.08);
+          const ph = (p.flowPh || p.ph || 0);
+          // flow backward: particles slowly drift in -z and recycle
+          const drift = ((t * flow + ph) % 1);
+          const depthBase = p.depth || Math.max(0.5, -p.z);
+          // subtle backward travel
+          z -= drift * 0.35;
+          // gentle lateral organic motion
+          x += Math.sin(t * 0.45 + ph * 8 + depthBase * 0.4) * (0.012 + depthBase * 0.006);
+          y += Math.cos(t * 0.38 + ph * 6 + depthBase * 0.35) * (0.01 + depthBase * 0.005);
+          // recycle when too far back (keeps structure continuous)
+          const maxBack = 5.2;
+          const zz = -z;
+          if (zz > maxBack) z += (maxBack - 0.7);
+          if (zz < 0.45) z -= 0.0;
         }
-        if(p.st){ // particle drifting away from the back of the head
-          const u=((t*p.sp+p.ph)%1), fade=1-u;
-          const bb=(0.22+0.6*diff+0.5*rim)*fade*fade*1.4;
-          if(bb>0.035){
-            const X=sx+u*S*(0.35+1.7*p.dl), Y=sy-u*S*(0.12+0.5*(p.dl-0.3))+Math.sin(t*0.9+p.ph*20)*u*S*0.05;
-            const bi=Math.max(0,Math.min(NB-1,(bb*NB*0.55)|0)), bk=buckets[bi];
-            bk.x[bk.n]=X; bk.y[bk.n]=Y; bk.s[bk.n]=Math.min(k,1.4)*0.8; bk.n++;
+
+        // gentle motion for near filaments
+        if (p.grp === 2 && p.filament && !p.back) {
+          const w = Math.sin(t * 0.8 + p.fph + p.ft * 4.0) * 0.03;
+          const w2 = Math.cos(t * 0.6 + p.fph * 1.4 + p.ft * 6.0) * 0.02;
+          x += w * 0.5; y += w2 * 0.5;
+        }
+
+        // Breathing for eye only
+        if (p.grp <= 1) {
+          x *= (1 + (breathe - 1) * 0.45);
+          y *= (1 + (breathe - 1) * 0.45);
+          z *= (1 + (breathe - 1) * 0.45);
+        } else {
+          // subtle expansion of structure
+          x *= (1 + (breathe - 1) * 0.15);
+          y *= (1 + (breathe - 1) * 0.15);
+        }
+
+        // Burst dispersion
+        let q = Math.max(0, Math.min(1, E * 1.45 - p.dl * 0.55));
+        q = q * q * (3 - 2 * q);
+        const qEff = q * (1 - (p.keep || 0) * 0.9);
+        if (qEff > 0.001) {
+          // backward structures extend and fragment further into space
+          const backBoost = p.back ? (1.0 + (p.depth || 1) * 0.12) : 1.0;
+          x += p.bx * qEff * (0.9 + 0.2 * backBoost);
+          y += p.by * qEff * (0.9 + 0.2 * backBoost);
+          z += (p.bz - (p.back ? 0.8 : 0)) * qEff * backBoost;
+          const sw = qEff * (1 - qEff) * 1.8;
+          const csw = Math.cos(sw), snw = Math.sin(sw);
+          const xs = x * csw + z * snw;
+          z = -x * snw + z * csw; x = xs;
+        }
+
+        // Rotate world
+        const x1 = x * cyaw + z * syaw;
+        const z1 = -x * syaw + z * cyaw;
+        const nx1 = nx * cyaw + nz * syaw;
+        const nz1 = -nx * syaw + nz * cyaw;
+        const y2 = y * ctilt - z1 * stilt;
+        const z2 = y * stilt + z1 * ctilt;
+        const ny2 = ny * ctilt - nz1 * stilt;
+        const nz2 = ny * stilt + nz1 * ctilt;
+
+        const k = D / (D - z2);
+        const sx = cx + x1 * S * k;
+        const sy = cy - y2 * S * k;
+
+        const diff = Math.max(0, nx1 * L[0] + ny2 * L[1] + nz2 * L[2]);
+        const fill = Math.max(0, nx1 * L2[0] + ny2 * L2[1] + nz2 * L2[2]) * 0.25;
+        const rim = Math.pow(1 - Math.min(1, Math.abs(nz2)), 2.8);
+        const front = nz2 >= 0 ? 1 : 0.28;
+
+        let b;
+        if (p.grp === 1) {
+          if (p.pupil) {
+            b = (0.03 + 0.08 * diff + 0.15 * rim) * p.tone;
+          } else {
+            b = (0.16 + 0.75 * diff + fill + 0.9 * rim) * front * p.tone;
+            b *= irisPulse;
+            if (p.ring) b *= 1.4 + 0.4 * Math.sin(t * 2.2);
+          }
+          b *= 0.85 + 0.2 * clamp((z2 + 1.2) / 2.4, 0, 1);
+        } else if (p.grp === 0) {
+          b = (0.12 + 0.62 * diff + fill + 0.65 * rim) * front * p.tone;
+          b *= 0.8 + 0.25 * clamp((z2 + 1.2) / 2.4, 0, 1);
+          b += burstGlow * 0.08 * rim;
+        } else if (p.grp === 2) {
+          const depth = p.depth || Math.max(0, -p.z);
+          const depthFade = sm(5.5, 0.4, depth);
+          b = (0.18 + 0.55 * diff + 0.55 * rim) * p.tone * energyPulse * (0.55 + 0.45 * depthFade);
+          b *= 0.8 + 0.25 * clamp((z2 + 2.0) / 4.0, 0, 1);
+          // electrical pulse traveling backwards through the formation
+          const pulsePos = ((t * 0.55 + (p.pulseSeed || 0) * 0.2) % 1) * 4.8;
+          const pulseDist = Math.abs(depth - pulsePos);
+          const ep = Math.exp(-pulseDist * pulseDist * 2.8);
+          b += ep * 0.9 * (0.6 + 0.4 * Math.sin(t * 8 + (p.fph || 0)));
+          b += burstGlow * 0.18;
+        } else if (p.grp === 3) {
+          const depth = p.depth || Math.max(0, -p.z);
+          const depthFade = sm(5.0, 0.8, depth);
+          b = (0.10 + 0.28 * diff + 0.30 * rim) * p.tone * (0.45 + 0.55 * depthFade);
+          b *= 0.75 + 0.35 * clamp((z2 + 2.0) / 4.0, 0, 1);
+          b *= 0.9 + 0.25 * Math.sin(t * 0.8 + (p.flowPh || p.ph) * 6);
+          // occasional pulse echo in field
+          const pulsePos = ((t * 0.35 + (p.flowPh || 0)) % 1) * 4.5;
+          const ep = Math.exp(-Math.pow((depth - pulsePos) * 0.9, 2));
+          b += ep * 0.18;
+          b += burstGlow * 0.10;
+        } else {
+          const depth = p.depth || Math.max(0, -p.z);
+          const depthFade = sm(8.0, 2.5, depth);
+          b = p.tone * (0.25 + 0.35 * depthFade) * (0.5 + 0.5 * Math.sin(t * 0.6 + p.ph * 8));
+          b += burstGlow * 0.05;
+        }
+
+        b = b * (1 + 1.1 * qEff) + 0.12 * qEff;
+        b = Math.min(b, 2.2);
+
+        if (!(p.zf > 0 && p.sk < p.zf * 0.5 && !p.st) && b > 0.02) {
+          const ss = Math.min(k, 1.5) * (1 + 0.7 * qEff);
+          const buckets = p.col === 1 ? blueBuckets : (p.col === 2 ? hotBuckets : goldBuckets);
+          push(buckets, sx, sy, ss, b);
+        }
+
+        // Streaming particles (drift further back / outward)
+        if (p.st) {
+          const u = ((t * p.sp + (p.ph || 0)) % 1);
+          const fade = 1 - u;
+          const bb = (0.14 + 0.40 * diff + 0.40 * rim) * fade * fade * (0.8 + burstGlow * 0.9);
+          if (bb > 0.02) {
+            const outward = 0.25 + 1.4 * p.dl;
+            const backDir = p.back ? -1 : (p.x >= 0 ? 1 : -0.7);
+            const X = sx + u * S * outward * (0.45 + q * 0.8) * backDir;
+            const Y = sy - u * S * (0.08 + 0.45 * (p.dl - 0.3)) + Math.sin(t * 0.9 + p.ph * 20) * u * S * 0.05;
+            const buckets = p.col === 1 ? blueBuckets : (p.col === 2 ? hotBuckets : goldBuckets);
+            push(buckets, X, Y, Math.min(k, 1.4) * (0.75 - (p.depth || 0) * 0.03), Math.min(bb, 1.2));
           }
         }
       }
-      ctx.globalCompositeOperation='lighter';
-      for(let i=0;i<NB;i++){
-        const f=(i+1)/NB, bk=buckets[i];
-        const r=Math.round(90+Math.pow(f,1.1)*165), gg=Math.round(38+Math.pow(f,1.6)*168), bl=Math.round(10+Math.pow(f,2.2)*55);
-        ctx.fillStyle=`rgba(${r},${gg},${bl},${0.34+0.60*f})`;
-        const sz=(0.85+1.4*f)*sc;
-        for(let j=0;j<bk.n;j++){const s=sz*bk.s[j];ctx.fillRect(bk.x[j]-s*0.5,bk.y[j]-s*0.5,s,s);}
-        if(i>=NB-2){ // soft bloom on the brightest dots
-          ctx.fillStyle='rgba(255,170,50,0.06)';
-          for(let j=0;j<bk.n;j++){const s=sz*bk.s[j]*3.0;ctx.fillRect(bk.x[j]-s*0.5,bk.y[j]-s*0.5,s,s);}
+
+      // ---------- RENDER BINS ----------
+      ctx.globalCompositeOperation = 'lighter';
+
+      function renderBuckets(buckets, colorFn) {
+        for (let i = 0; i < NB; i++) {
+          const f = (i + 1) / NB;
+          const bk = buckets[i];
+          if (bk.n === 0) continue;
+          ctx.fillStyle = colorFn(f);
+          const sz = (0.8 + 1.45 * f) * sc;
+          for (let j = 0; j < bk.n; j++) {
+            const s = sz * bk.s[j];
+            ctx.fillRect(bk.x[j] - s * 0.5, bk.y[j] - s * 0.5, s, s);
+          }
+          if (i >= NB - 2) {
+            ctx.fillStyle = colorFn(f, true);
+            for (let j = 0; j < bk.n; j++) {
+              const s = sz * bk.s[j] * 3.0;
+              ctx.fillRect(bk.x[j] - s * 0.5, bk.y[j] - s * 0.5, s, s);
+            }
+          }
         }
       }
-      ctx.globalCompositeOperation='source-over';
-      raf=requestAnimationFrame(frame);
+
+      // Gold / amber
+      renderBuckets(goldBuckets, (f, bloom) => {
+        if (bloom) return 'rgba(255,170,50,0.06)';
+        const r = Math.round(100 + Math.pow(f, 1.0) * 155);
+        const g = Math.round(45 + Math.pow(f, 1.45) * 160);
+        const b = Math.round(10 + Math.pow(f, 2.4) * 55);
+        return 'rgba(' + r + ',' + g + ',' + b + ',' + (0.32 + 0.62 * f) + ')';
+      });
+
+      // Blue / cyan
+      renderBuckets(blueBuckets, (f, bloom) => {
+        if (bloom) return 'rgba(80,210,255,0.055)';
+        const r = Math.round(20 + Math.pow(f, 2.2) * 90);
+        const g = Math.round(70 + Math.pow(f, 1.35) * 170);
+        const b = Math.round(130 + Math.pow(f, 0.7) * 125);
+        return 'rgba(' + r + ',' + g + ',' + b + ',' + (0.30 + 0.64 * f) + ')';
+      });
+
+      // White / cyan-hot highlights
+      renderBuckets(hotBuckets, (f, bloom) => {
+        if (bloom) return 'rgba(180,245,255,0.07)';
+        const r = Math.round(170 + Math.pow(f, 0.8) * 85);
+        const g = Math.round(210 + Math.pow(f, 0.7) * 45);
+        const b = Math.round(220 + Math.pow(f, 0.5) * 35);
+        return 'rgba(' + r + ',' + g + ',' + b + ',' + (0.30 + 0.68 * f) + ')';
+      });
+
+      // Soft central iris glow
+      ctx.globalCompositeOperation = 'source-over';
+      const glowR = S * 0.55;
+      const grad = ctx.createRadialGradient(cx + irisShiftX * S * 0.25, cy - irisShiftY * S * 0.25, S * 0.02, cx, cy, glowR);
+      grad.addColorStop(0, 'rgba(70,180,255,' + (0.025 + burstGlow * 0.03) + ')');
+      grad.addColorStop(0.35, 'rgba(40,120,220,' + (0.015 + burstGlow * 0.015) + ')');
+      grad.addColorStop(1, 'rgba(40,120,220,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(cx - glowR, cy - glowR, glowR * 2, glowR * 2);
+
+      raf = requestAnimationFrame(frame);
     }
-    raf=requestAnimationFrame(frame);
-    const io=new IntersectionObserver((en)=>{visible=en[0].isIntersecting; if(visible&&!raf) raf=requestAnimationFrame(frame);});
+
+    raf = requestAnimationFrame(frame);
+    const io = new IntersectionObserver((en) => {
+      visible = en[0].isIntersecting;
+      if (visible && !raf) raf = requestAnimationFrame(frame);
+    });
     io.observe(cv);
 
-    return ()=>{ visible=false; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); window.removeEventListener('pointermove',onMove); window.removeEventListener('pointerdown',onDown); };
+    return () => {
+      visible = false;
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      io.disconnect();
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerdown', onDown);
+    };
   }, [headX, headY, scale, lookAngle, lookTurn]);
 
   return (
