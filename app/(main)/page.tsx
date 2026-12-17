@@ -66,6 +66,16 @@ export default function HomePage() {
             </dl>
           </div>
 
+          <div className="relative flex min-h-[18rem] items-end justify-center self-end pb-2 lg:min-h-[28rem] lg:pb-6">
+            <div className="pointer-events-none max-w-md px-4 text-center">
+              <p className="font-display text-[0.72rem] tracking-[0.34em] uppercase text-cyan/90 [text-shadow:0_0_18px_rgba(77,232,255,0.35)] sm:text-[0.8rem]">
+                YOUR MIND. BEYOND REALITY.
+              </p>
+              <p className="mx-auto mt-3 max-w-[28rem] text-[0.68rem] leading-relaxed tracking-[0.08em] text-muted/80 sm:text-xs">
+                Beyond the boundaries of the known, intelligence becomes infinite.
+              </p>
+            </div>
+          </div>
 
         </div>
 
