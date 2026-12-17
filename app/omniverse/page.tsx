@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { OmniverseHero } from "@/components/omniverse/omniverse-hero";
 import { IndependenceBadge } from "@/components/omniverse/independence-badge";
 import { UnwrittenLauncher } from "@/components/omniverse/unwritten-launcher";
+import MirrorGate from "@/components/ui/MirrorGate";
 import { INDEPENDENCE_CLASSIFICATIONS, realmMetrics } from "@/lib/omniverse";
 import type { IndependenceClassification } from "@/lib/types";
 import { presenceChapters, wayfarerArrival } from "@/lib/data/omniverse-archive";
@@ -16,7 +17,12 @@ export const metadata: Metadata = {
     "Beyond every universe, beyond every multiverse: an environment the I.E.A. cannot yet describe, containing structures, entities and phenomena that do not obey its models.",
 };
 
-export default function OmniversePage() {
+export default async function OmniversePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ entry?: string }>;
+}) {
+  const { entry } = await searchParams;
   const metrics = realmMetrics();
   const tiles = [
     { label: "Unknown Structures", value: String(metrics.structures), note: "UST registry" },
@@ -28,7 +34,7 @@ export default function OmniversePage() {
   ];
 
   return (
-    <>
+    <MirrorGate active={entry === "1"}>
       <OmniverseHero />
       <UnwrittenLauncher />
 
@@ -207,6 +213,6 @@ export default function OmniversePage() {
           ))}
         </ol>
       </section>
-    </>
+    </MirrorGate>
   );
 }

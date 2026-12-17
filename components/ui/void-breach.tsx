@@ -118,7 +118,8 @@ export function VoidBreachButton() {
   const clearTimers = () => { timers.current.forEach((timer) => clearTimeout(timer)); timers.current = []; };
   const navigate = () => {
     if (navigated.current) return;
-    navigated.current = true; clearTimers(); router.push("/omniverse"); activeRef.current = false; setActive(false); setGate("idle");
+    navigated.current = true; clearTimers();
+    router.push("/omniverse?entry=1"); activeRef.current = false; setActive(false); setGate("idle");
   };
 
   const beginBreach = () => {

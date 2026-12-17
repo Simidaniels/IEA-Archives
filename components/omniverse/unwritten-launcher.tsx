@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 
+const gwN = (v: number) => Math.round(v * 1000) / 1000;
 function DimensionalGatewayIcon({ reduced }: { reduced: boolean }) {
   const a = reduced ? "none" : undefined;
   return (
@@ -119,10 +120,10 @@ function DimensionalGatewayIcon({ reduced }: { reduced: boolean }) {
             const gap = 2;
             const s1 = ((s + gap) * Math.PI) / 180;
             const e1 = ((e - gap) * Math.PI) / 180;
-            const x1 = 60 + r * Math.cos(s1);
-            const y1 = 60 + r * Math.sin(s1);
-            const x2 = 60 + r * Math.cos(e1);
-            const y2 = 60 + r * Math.sin(e1);
+            const x1 = gwN(60 + r * Math.cos(s1));
+            const y1 = gwN(60 + r * Math.sin(s1));
+            const x2 = gwN(60 + r * Math.cos(e1));
+            const y2 = gwN(60 + r * Math.sin(e1));
             const large = e - s > 180 ? 1 : 0;
             return (
               <path key={i} d={`M ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2}`}
@@ -133,8 +134,8 @@ function DimensionalGatewayIcon({ reduced }: { reduced: boolean }) {
           {[0,30,60,90,120,150,180,210,240,270,300,330].map((deg, i) => {
             const rad = (deg * Math.PI) / 180;
             const r = 52.5;
-            const x = 60 + r * Math.cos(rad);
-            const y = 60 + r * Math.sin(rad);
+            const x = gwN(60 + r * Math.cos(rad));
+            const y = gwN(60 + r * Math.sin(rad));
             const w = i % 3 === 0 ? 5 : 3.5;
             const h = i % 3 === 0 ? 3.2 : 2.2;
             return (
@@ -151,12 +152,12 @@ function DimensionalGatewayIcon({ reduced }: { reduced: boolean }) {
             const major = i % 6 === 0;
             const r1 = major ? 46.5 : 47.5;
             const r2 = 49.5;
-            return <line key={i} x1={60 + r1 * Math.cos(rad)} y1={60 + r1 * Math.sin(rad)} x2={60 + r2 * Math.cos(rad)} y2={60 + r2 * Math.sin(rad)} stroke={major ? "#FFC247" : "#FF9D00"} strokeWidth={major ? 1 : 0.5} opacity={major ? 0.85 : 0.35} />;
+            return <line key={i} x1={gwN(60 + r1 * Math.cos(rad))} y1={gwN(60 + r1 * Math.sin(rad))} x2={gwN(60 + r2 * Math.cos(rad))} y2={gwN(60 + r2 * Math.sin(rad))} stroke={major ? "#FFC247" : "#FF9D00"} strokeWidth={major ? 1 : 0.5} opacity={major ? 0.85 : 0.35} />;
           })}
           {/* glow accent segments */}
-          <path d={`M ${60 + 49*Math.cos(-0.35)} ${60 + 49*Math.sin(-0.35)} A 49 49 0 0 1 ${60 + 49*Math.cos(0.55)} ${60 + 49*Math.sin(0.55)}`} fill="none" stroke="#FFC247" strokeWidth="3.2" className="gw-seg-glow" style={{ animation: a }} filter="url(#gw-glow-gold)" />
-          <path d={`M ${60 + 49*Math.cos(2.5)} ${60 + 49*Math.sin(2.5)} A 49 49 0 0 1 ${60 + 49*Math.cos(3.2)} ${60 + 49*Math.sin(3.2)}`} fill="none" stroke="#FF6A00" strokeWidth="3.2" className="gw-seg-glow2" style={{ animation: a }} filter="url(#gw-glow-gold)" />
-          <path d={`M ${60 + 49*Math.cos(4.2)} ${60 + 49*Math.sin(4.2)} A 49 49 0 0 1 ${60 + 49*Math.cos(4.8)} ${60 + 49*Math.sin(4.8)}`} fill="none" stroke="#FFB000" strokeWidth="3" className="gw-seg-glow3" style={{ animation: a }} filter="url(#gw-glow-gold)" />
+          <path d={`M ${gwN(60 + 49*Math.cos(-0.35))} ${gwN(60 + 49*Math.sin(-0.35))} A 49 49 0 0 1 ${gwN(60 + 49*Math.cos(0.55))} ${gwN(60 + 49*Math.sin(0.55))}`} fill="none" stroke="#FFC247" strokeWidth="3.2" className="gw-seg-glow" style={{ animation: a }} filter="url(#gw-glow-gold)" />
+          <path d={`M ${gwN(60 + 49*Math.cos(2.5))} ${gwN(60 + 49*Math.sin(2.5))} A 49 49 0 0 1 ${gwN(60 + 49*Math.cos(3.2))} ${gwN(60 + 49*Math.sin(3.2))}`} fill="none" stroke="#FF6A00" strokeWidth="3.2" className="gw-seg-glow2" style={{ animation: a }} filter="url(#gw-glow-gold)" />
+          <path d={`M ${gwN(60 + 49*Math.cos(4.2))} ${gwN(60 + 49*Math.sin(4.2))} A 49 49 0 0 1 ${gwN(60 + 49*Math.cos(4.8))} ${gwN(60 + 49*Math.sin(4.8))}`} fill="none" stroke="#FFB000" strokeWidth="3" className="gw-seg-glow3" style={{ animation: a }} filter="url(#gw-glow-gold)" />
         </g>
 
         {/* secondary outer mechanical ring (counter-rotate) */}
@@ -167,7 +168,7 @@ function DimensionalGatewayIcon({ reduced }: { reduced: boolean }) {
             const rad = (deg * Math.PI) / 180;
             const r = 43.5;
             return (
-              <g key={deg} transform={`translate(${60 + r*Math.cos(rad)} ${60 + r*Math.sin(rad)}) rotate(${deg})`}>
+              <g key={deg} transform={`translate(${gwN(60 + r*Math.cos(rad))} ${gwN(60 + r*Math.sin(rad))}) rotate(${deg})`}>
                 <rect x="-4" y="-2" width="8" height="4" fill="none" stroke="#FFB000" strokeWidth="0.7" opacity="0.7" />
                 <rect x="-1.5" y="-1" width="3" height="2" fill={i % 2 === 0 ? "#FF9D00" : "#18D5E5"} opacity="0.6" />
               </g>
@@ -180,14 +181,14 @@ function DimensionalGatewayIcon({ reduced }: { reduced: boolean }) {
           <circle cx="60" cy="60" r="37" fill="none" stroke="#FF6A00" strokeWidth="1.2" opacity="0.35" strokeDasharray="18 6 4 6" />
           {[0,90,180,270].map((deg) => {
             const rad = (deg * Math.PI) / 180;
-            return <circle key={deg} cx={60 + 37*Math.cos(rad)} cy={60 + 37*Math.sin(rad)} r="1.5" fill="#FFC247" opacity="0.7" />;
+            return <circle key={deg} cx={gwN(60 + 37*Math.cos(rad))} cy={gwN(60 + 37*Math.sin(rad))} r="1.5" fill="#FFC247" opacity="0.7" />;
           })}
         </g>
         <g className="gw-mid-rev" style={{ animation: a }}>
           <circle cx="60" cy="60" r="33" fill="none" stroke="#FFB000" strokeWidth="0.7" opacity="0.3" strokeDasharray="2 6" />
           {[45,135,225,315].map((deg) => {
             const rad = (deg * Math.PI) / 180;
-            return <rect key={deg} x={60 + 33*Math.cos(rad)-1.5} y={60 + 33*Math.sin(rad)-1.5} width="3" height="3" fill="#FF9D00" opacity="0.55" transform={`rotate(${deg} ${60 + 33*Math.cos(rad)} ${60 + 33*Math.sin(rad)})`} />;
+            return <rect key={deg} x={gwN(60 + 33*Math.cos(rad)-1.5)} y={gwN(60 + 33*Math.sin(rad)-1.5)} width="3" height="3" fill="#FF9D00" opacity="0.55" transform={`rotate(${deg} ${gwN(60 + 33*Math.cos(rad))} ${gwN(60 + 33*Math.sin(rad))})`} />;
           })}
         </g>
 
@@ -255,7 +256,7 @@ function DimensionalGatewayIcon({ reduced }: { reduced: boolean }) {
           <circle cx="60" cy="60" r="13" fill="none" stroke="#FF9D00" strokeWidth="0.5" opacity="0.45" />
           {[0,60,120,180,240,300].map((deg) => {
             const rad = (deg * Math.PI) / 180;
-            return <line key={deg} x1={60 + 10*Math.cos(rad)} y1={60 + 10*Math.sin(rad)} x2={60 + 15.5*Math.cos(rad)} y2={60 + 15.5*Math.sin(rad)} stroke="#FFB000" strokeWidth="0.5" opacity="0.35" />;
+            return <line key={deg} x1={gwN(60 + 10*Math.cos(rad))} y1={gwN(60 + 10*Math.sin(rad))} x2={gwN(60 + 15.5*Math.cos(rad))} y2={gwN(60 + 15.5*Math.sin(rad))} stroke="#FFB000" strokeWidth="0.5" opacity="0.35" />;
           })}
         </g>
         <g className="gw-nucleus-ring2" style={{ animation: a }}>
@@ -263,7 +264,7 @@ function DimensionalGatewayIcon({ reduced }: { reduced: boolean }) {
           <circle cx="60" cy="60" r="8.2" fill="none" stroke="#18D5E5" strokeWidth="0.5" opacity="0.45" />
           {[30,90,150,210,270,330].map((deg) => {
             const rad = (deg * Math.PI) / 180;
-            return <circle key={deg} cx={60 + 10.5*Math.cos(rad)} cy={60 + 10.5*Math.sin(rad)} r="0.8" fill="#FFC247" opacity="0.7" />;
+            return <circle key={deg} cx={gwN(60 + 10.5*Math.cos(rad))} cy={gwN(60 + 10.5*Math.sin(rad))} r="0.8" fill="#FFC247" opacity="0.7" />;
           })}
         </g>
         {/* core center */}

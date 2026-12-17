@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useReducedMotion } from "framer-motion";
 import { StarField } from "@/components/ui/star-field";
 import { cn } from "@/lib/utils";
+import { useMirrorGateReady } from "@/components/ui/MirrorGate";
 
 const TARGET = "THE OMNIVERSE";
 const FRAGMENTS = ["OMNIV...", "O M N I V E R S E", "THE OMNIVERSE", "OMNIVERSΞ", "THΞ OMNIVERSE"] as const;
@@ -22,6 +23,7 @@ const DESCRIPTION =
  */
 export function OmniverseHero() {
   const reduced = useReducedMotion();
+  const gateReady = useMirrorGateReady();
   const [display, setDisplay] = useState("OMNIV...");
   const [tick, setTick] = useState(0);
   const [settled, setSettled] = useState(false);
@@ -40,7 +42,7 @@ export function OmniverseHero() {
   /* Character reconstruction: resolved prefix grows, the rest scrambles,
      with brief whole-fragment substitutions along the way (~2.2s). */
   useEffect(() => {
-    if (reduced) return;
+    if (reduced || !gateReady) return;
     let localTick = 0;
     const totalTicks = 26;
     const id = window.setInterval(() => {
@@ -67,7 +69,7 @@ export function OmniverseHero() {
       setBurst(localTick % 3 !== 1);
     }, 85);
     return () => window.clearInterval(id);
-  }, [reduced]);
+  }, [reduced, gateReady]);
 
   /* Rare post-settle interference events: one at a time, ~0.65s each,
      spaced 6–12s apart. No continuous full-screen filters. */
